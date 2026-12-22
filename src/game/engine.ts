@@ -25,6 +25,11 @@ import {
 } from './physics';
 import { getSpritePack } from './spriteImages';
 import {
+  SECRET_DIGITS,
+  isNoForgivenessUnlocked,
+  recordDiscoveredDigit,
+} from './noForgiveness/secretCode';
+import {
   drawBoss,
   drawCheckpointLantern,
   drawEnemy,
@@ -457,7 +462,7 @@ export class GameEngine {
       this.setMode('playing');
     } else {
       this.setMode('title');
-      this.audio.setTheme('menu');
+      this.audio.setTheme(isNoForgivenessUnlocked() ? 'nf_menu' : 'menu');
       this.audio.setAmbient('rain');
     }
 
@@ -913,7 +918,7 @@ export class GameEngine {
     this.memoryPopup = null;
     this.boss = null;
     this.setMode('title');
-    this.audio.setTheme('menu');
+    this.audio.setTheme(isNoForgivenessUnlocked() ? 'nf_menu' : 'menu');
     this.audio.setAmbient('rain');
   }
 
@@ -3455,6 +3460,17 @@ export class GameEngine {
         this.saveToSlot(0, false);
       }
     }
+
+    // Subtle hidden NO FORGIVENESS digits (silent discovery, no spoiler explanation UI)
+    for (const dig of SECRET_DIGITS) {
+      if (dig.areaId !== this.areaId) continue;
+      if (Math.hypot(p.x + p.w / 2 - dig.x, p.y + p.h / 2 - dig.y) < 44) {
+        const res = recordDiscoveredDigit(dig.id);
+        if (res.isNew) {
+          this.audio.playMedicalBeep();
+        }
+      }
+    }
   }
 
   private updateCamera(dt: number): void {
@@ -3769,6 +3785,23 @@ export class GameEngine {
       if (!this.collectedMemories.has(mem.id)) {
         drawMemoryCollectible(ctx, mem.x, mem.y, mem.kind, this.time);
       }
+    }
+
+    // Subtle fixed secret digits etched into the world (I..VIII — no direct UI explanation)
+    for (const dig of SECRET_DIGITS) {
+      if (dig.areaId !== this.areaId) continue;
+      if (dig.x < this.camX - 80 || dig.x > this.camX + vw + 80) continue;
+      if (dig.flicker && Math.sin(this.time * 2.4) < 0.25) continue;
+      ctx.save();
+      ctx.globalAlpha = dig.flicker ? 0.42 + 0.28 * Math.sin(this.time * 7) : 0.46;
+      ctx.fillStyle = '#c4a8a8';
+      ctx.font = 'bold 13px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(dig.orderNumeral, dig.x, dig.y - 12);
+      ctx.font = 'bold 18px monospace';
+      ctx.fillStyle = '#dfd4cc';
+      ctx.fillText(dig.digit, dig.x, dig.y + 6);
+      ctx.restore();
     }
 
     // Dynamic Animated World Obstacles (pendulums, spikes, crushers, moving rune platforms, crumble bridges)

@@ -65,6 +65,7 @@ export const TitleMenu: React.FC<{
   canContinue: boolean;
   controllerConnected?: boolean;
   isPlayStationController?: boolean;
+  noForgivenessUnlocked?: boolean;
   onChangeLanguage?: (next: Language) => void;
   onContinue: () => void;
   onNewGame: () => void;
@@ -72,11 +73,13 @@ export const TitleMenu: React.FC<{
   onOpenSettings: () => void;
   onOpenCredits: () => void;
   onQuit: () => void;
+  onOpenNoForgiveness?: () => void;
 }> = ({
   lang,
   canContinue,
   controllerConnected = false,
   isPlayStationController = false,
+  noForgivenessUnlocked = false,
   onChangeLanguage,
   onContinue,
   onNewGame,
@@ -84,18 +87,22 @@ export const TitleMenu: React.FC<{
   onOpenSettings,
   onOpenCredits,
   onQuit,
+  onOpenNoForgiveness,
 }) => {
   const ui = UI_STRINGS[lang];
   const isRtl = lang === 'ar';
   const latestSave = canContinue ? getMostRecentSave() : null;
 
   const menuItems = [
-    { label: ui.continueGame, onClick: onContinue, disabled: !canContinue, start: canContinue },
-    { label: ui.newGame, onClick: onNewGame, disabled: false, start: !canContinue },
-    { label: ui.loadGame, onClick: onOpenLoad, disabled: false, start: false },
-    { label: ui.settings, onClick: onOpenSettings, disabled: false, start: false },
-    { label: ui.credits, onClick: onOpenCredits, disabled: false, start: false },
-    { label: ui.quit, onClick: onQuit, disabled: false, start: false },
+    { label: ui.continueGame, onClick: onContinue, disabled: !canContinue, start: canContinue, secret: false },
+    { label: ui.newGame, onClick: onNewGame, disabled: false, start: !canContinue, secret: false },
+    { label: ui.loadGame, onClick: onOpenLoad, disabled: false, start: false, secret: false },
+    { label: ui.settings, onClick: onOpenSettings, disabled: false, start: false, secret: false },
+    { label: ui.credits, onClick: onOpenCredits, disabled: false, start: false, secret: false },
+    ...(noForgivenessUnlocked && onOpenNoForgiveness
+      ? [{ label: 'NO FORGIVENESS', onClick: onOpenNoForgiveness, disabled: false, start: false, secret: true }]
+      : []),
+    { label: ui.quit, onClick: onQuit, disabled: false, start: false, secret: false },
   ];
 
   const footerHint = controllerConnected
@@ -109,14 +116,30 @@ export const TitleMenu: React.FC<{
       className="fixed inset-0 flex flex-col justify-between p-6 sm:p-10 lg:px-20 lg:py-14 pointer-events-none select-none overflow-hidden"
       dir={isRtl ? 'rtl' : 'ltr'}
     >
+      {/* Subtle dark gothic red-rain backdrop transform once NO FORGIVENESS is unlocked */}
+      {noForgivenessUnlocked && (
+        <div
+          aria-hidden="true"
+          data-testid="nf-menu-transform"
+          className="pointer-events-none fixed inset-0 bg-cover bg-center opacity-35 mix-blend-lighten"
+          style={{
+            backgroundImage: "url('/src/assets/images/nf_bg_factory_cathedral_1797979390240.jpg')",
+            filter: 'contrast(1.15) saturate(0.8)',
+          }}
+        />
+      )}
       {/* Measured directional scrim for razor-sharp WCAG AA legibility over twilight trees */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0"
         style={{
           background: isRtl
-            ? 'radial-gradient(ellipse 68% 72% at 50% 48%, rgba(6,8,12,0.82) 0%, rgba(6,8,12,0.52) 52%, rgba(6,8,12,0.18) 100%)'
-            : 'linear-gradient(90deg, rgba(6,8,12,0.84) 0%, rgba(6,8,12,0.52) 34%, rgba(6,8,12,0.14) 64%, rgba(6,8,12,0.03) 100%)',
+            ? noForgivenessUnlocked
+              ? 'radial-gradient(ellipse 68% 72% at 50% 48%, rgba(14,6,8,0.86) 0%, rgba(10,5,7,0.62) 52%, rgba(6,4,6,0.34) 100%)'
+              : 'radial-gradient(ellipse 68% 72% at 50% 48%, rgba(6,8,12,0.82) 0%, rgba(6,8,12,0.52) 52%, rgba(6,8,12,0.18) 100%)'
+            : noForgivenessUnlocked
+              ? 'linear-gradient(90deg, rgba(14,6,8,0.90) 0%, rgba(10,5,7,0.60) 36%, rgba(8,4,6,0.22) 66%, rgba(6,4,6,0.08) 100%)'
+              : 'linear-gradient(90deg, rgba(6,8,12,0.84) 0%, rgba(6,8,12,0.52) 34%, rgba(6,8,12,0.14) 64%, rgba(6,8,12,0.03) 100%)',
         }}
       />
       <div
@@ -279,15 +302,16 @@ export const TitleMenu: React.FC<{
               key={item.label}
               type="button"
               data-start={item.start ? 'true' : undefined}
+              data-testid={item.secret ? 'nf-menu-btn' : undefined}
               disabled={item.disabled}
               onClick={item.onClick}
-              className={`title-menu-btn w-full min-h-[44px] px-4 py-2 text-sm lg:text-[15px] tracking-[0.12em] text-[#cfc9be] disabled:text-[#5d5b56] disabled:cursor-not-allowed cursor-pointer flex items-center gap-3 whitespace-nowrap ${
-                isRtl ? 'justify-center text-center' : 'text-start'
-              }`}
+              className={`title-menu-btn w-full min-h-[44px] px-4 py-2 text-sm lg:text-[15px] tracking-[0.12em] disabled:text-[#5d5b56] disabled:cursor-not-allowed cursor-pointer flex items-center gap-3 whitespace-nowrap ${
+                item.secret ? 'text-[#d88c8c] hover:text-[#f2c8c8]' : 'text-[#cfc9be]'
+              } ${isRtl ? 'justify-center text-center' : 'text-start'}`}
             >
               <span
                 aria-hidden="true"
-                className="menu-diamond w-2 h-2 bg-[#e8d5ae] shrink-0"
+                className={`menu-diamond w-2 h-2 shrink-0 ${item.secret ? 'bg-[#a83a3a]' : 'bg-[#e8d5ae]'}`}
               />
               <span>{item.label}</span>
             </button>

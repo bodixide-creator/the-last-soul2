@@ -1455,6 +1455,67 @@ export class AudioSystem {
     thump.stop(t + 1.12);
   }
 
+  public silenceAllAudio(): void {
+    this.setTheme('silence');
+    this.setAmbient('none');
+  }
+
+  public playMedicalBeep(): void {
+    if (!this.ctx || !this.sfxGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1040, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.055, t + 0.015);
+    g.gain.setValueAtTime(0.055, t + 0.14);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(t);
+    osc.stop(t + 0.24);
+  }
+
+  public playBreathing(): void {
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(520, t);
+    bp.frequency.linearRampToValueAtTime(340, t + 1.15);
+    bp.Q.value = 1.6;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.052, t + 0.45);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.65);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.sfxGain);
+    src.start(t, Math.random() * 0.4, 1.7);
+  }
+
+  public playGlitchBurst(duration = 0.22): void {
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2200, t);
+    bp.frequency.exponentialRampToValueAtTime(280, t + duration);
+    bp.Q.value = 3.0;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.09, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.sfxGain);
+    src.start(t, Math.random() * 0.6, duration + 0.02);
+  }
+
   public dispose(): void {
     if (this.musicSchedulerTimer !== null) {
       window.clearInterval(this.musicSchedulerTimer);

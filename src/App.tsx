@@ -3,6 +3,8 @@ import { BagModal } from './components/BagModal';
 import { CutsceneOverlay } from './components/CutsceneOverlay';
 import { GameHud } from './components/GameHud';
 import { MobileControls } from './components/MobileControls';
+import { PostEndingGateModal } from './components/NoForgivenessOverlay';
+import { NoForgivenessView } from './components/NoForgivenessView';
 import { TouchControlsEditor } from './components/TouchControlsEditor';
 import {
   CreditsModal,
@@ -16,6 +18,7 @@ import {
 import { ALL_MEMORIES } from './game/levels';
 import { GameEngine } from './game/engine';
 import { UI_STRINGS } from './game/localization';
+import { isNoForgivenessUnlocked } from './game/noForgiveness/secretCode';
 import { formatPlaytime } from './game/physics';
 import { hasAnySave, loadSettings, saveSettings } from './game/storage';
 import { mergeTouchLayout } from './game/touchLayout';
@@ -72,6 +75,30 @@ export default function App() {
   const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [subModal, setSubModal] = useState<SubModal>('none');
+  const [nfMode, setNfMode] = useState<'off' | 'gate' | 'playing'>(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('nf_chapter') === '1') return 'playing';
+    if (params.get('nf_gate') === '1') return 'gate';
+    return 'off';
+  });
+  const [nfUnlocked, setNfUnlocked] = useState<boolean>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('nf_chapter') === '1' || isNoForgivenessUnlocked();
+  });
+  const [stayedInIllusion, setStayedInIllusion] = useState(false);
+
+  // Post-ending glitch prompt triggers subtly after original ending title settles
+  useEffect(() => {
+    if (hud.mode === 'ending' && hud.endingPhase?.stage === 'title' && !stayedInIllusion && nfMode === 'off') {
+      const t = window.setTimeout(() => {
+        setNfMode('gate');
+      }, 2200);
+      return () => window.clearTimeout(t);
+    }
+    if (hud.mode !== 'ending' && stayedInIllusion) {
+      setStayedInIllusion(false);
+    }
+  }, [hud.mode, hud.endingPhase?.stage, stayedInIllusion, nfMode]);
 
   // Sync RTL direction & language attribute globally on live switch
   useEffect(() => {
@@ -79,8 +106,9 @@ export default function App() {
     document.documentElement.dir = settings.language === 'ar' ? 'rtl' : 'ltr';
   }, [settings.language]);
 
-  // Mount isolated 60fps GameEngine once
+  // Mount isolated 60fps GameEngine only when NOT inside the secret NO FORGIVENESS chapter
   useEffect(() => {
+    if (nfMode === 'playing') return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const engine = new GameEngine(canvas, loadSettings(), (snapshot) => {
@@ -95,7 +123,7 @@ export default function App() {
       engine.dispose();
       engineRef.current = null;
     };
-  }, []);
+  }, [nfMode]);
 
   useEffect(() => {
     engineRef.current?.setBagOpen(subModal === 'bag');
@@ -125,12 +153,13 @@ export default function App() {
   };
 
   const isMenuActive =
-    hud.mode === 'title' ||
-    hud.mode === 'paused' ||
-    hud.mode === 'gameover' ||
-    hud.mode === 'credits' ||
-    subModal !== 'none' ||
-    (hud.mode === 'ending' && hud.endingPhase?.stage === 'title');
+    nfMode === 'off' &&
+    (hud.mode === 'title' ||
+      hud.mode === 'paused' ||
+      hud.mode === 'gameover' ||
+      hud.mode === 'credits' ||
+      subModal !== 'none' ||
+      (hud.mode === 'ending' && hud.endingPhase?.stage === 'title'));
 
   const handleMenuBack = () => {
     if (subModal === 'touchEditor') {
@@ -230,12 +259,13 @@ export default function App() {
       )}
 
       {/* Title Screen */}
-      {hud.mode === 'title' && subModal === 'none' && (
+      {hud.mode === 'title' && subModal === 'none' && nfMode === 'off' && (
         <TitleMenu
           lang={settings.language}
           canContinue={hud.canContinue}
           controllerConnected={hud.controllerConnected}
           isPlayStationController={hud.isPlayStationController}
+          noForgivenessUnlocked={nfUnlocked}
           onChangeLanguage={(next) =>
             handleSettingsChange({ ...settings, language: next })
           }
@@ -245,6 +275,7 @@ export default function App() {
           onOpenSettings={() => setSubModal('settings')}
           onOpenCredits={() => engineRef.current?.showCredits()}
           onQuit={() => setSubModal('quit')}
+          onOpenNoForgiveness={() => setNfMode('playing')}
         />
       )}
 
@@ -429,6 +460,34 @@ export default function App() {
             </OverlayButton>
           </div>
         </ModalShell>
+      )}
+
+      {/* Secret Post-Ending Choice & 8-Digit Keypad */}
+      {nfMode === 'gate' && (
+        <PostEndingGateModal
+          lang={settings.language}
+          onStayIllusion={() => {
+            setStayedInIllusion(true);
+            setNfMode('off');
+          }}
+          onUnlockedEnter={() => {
+            setNfUnlocked(true);
+            setNfMode('playing');
+          }}
+        />
+      )}
+
+      {/* Isolated Secret Chapter: NO FORGIVENESS */}
+      {nfMode === 'playing' && (
+        <NoForgivenessView
+          settings={settings}
+          onToggleMute={handleToggleMute}
+          onExitToTitle={() => {
+            setNfUnlocked(isNoForgivenessUnlocked());
+            setNfMode('off');
+            engineRef.current?.returnToTitle();
+          }}
+        />
       )}
     </main>
   );

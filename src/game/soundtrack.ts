@@ -15,7 +15,19 @@ export type MusicThemeId =
   | 'love'
   | 'cutscene'
   | 'ending'
-  | 'silence';
+  | 'silence'
+  | 'nf_menu'
+  | 'nf_hospital'
+  | 'nf_neighborhood'
+  | 'nf_prison'
+  | 'nf_school'
+  | 'nf_factory'
+  | 'nf_drowned'
+  | 'nf_forest'
+  | 'nf_cathedral'
+  | 'nf_boss_keeper'
+  | 'nf_boss_judge'
+  | 'nf_ending';
 
 export type InstrumentKind =
   | 'musicBox'
@@ -941,5 +953,419 @@ export const SOUNDTRACK_SCORES: Record<MusicThemeId, ThemeScore> = {
     chordGain: 0,
     chords: [],
     tracks: [],
+  },
+
+  // ==========================================================================
+  // NO FORGIVENESS — ORIGINAL DARK PSYCHOLOGICAL SOUNDTRACK
+  // Distinct broken melodies, low drones, detuned Act 1 motifs & industrial drums
+  // ==========================================================================
+  nf_menu: {
+    id: 'nf_menu',
+    bpm: 66,
+    stepsPerBeat: 2,
+    steps: 48,
+    reverbWet: 0.62,
+    warmthHz: 1900,
+    chordInstrument: 'strings',
+    chordGain: 0.056,
+    chords: [
+      { step: 0, notes: ['D2', 'A2', 'F3'], len: 12 },
+      { step: 12, notes: ['Bb1', 'F2', 'D3'], len: 12 },
+      { step: 24, notes: ['G2', 'D3', 'Bb3'], len: 12 },
+      { step: 36, notes: ['A1', 'E2', 'C#3'], len: 12 },
+    ],
+    tracks: [
+      {
+        instrument: 'musicBox',
+        gain: 0.088,
+        detuneCents: -14,
+        steps: seq(
+          'A4 _ - F4 E4 _ - - D4 _ - - | - - F4 _ - D4 - - - - - - | ' +
+          'G4 _ - Bb4 - - A4 _ - - - - | E4 _ - - - C#4 - - - - - -'
+        ),
+      },
+      {
+        instrument: 'piano',
+        gain: 0.072,
+        detuneCents: -8,
+        steps: seq(
+          'D3 - - - A3 - - - - - - - | Bb2 - - - F3 - - - - - - - | ' +
+          'G2 - - - D3 - - - - - - - | A2 - - - E3 - - - - - - -'
+        ),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.095,
+        steps: seq(
+          'D2 _ _ _ _ _ _ _ _ _ _ _ | Bb1 _ _ _ _ _ _ _ _ _ _ _ | ' +
+          'G1 _ _ _ _ _ _ _ _ _ _ _ | A1 _ _ _ _ _ _ _ _ _ _ _'
+        ),
+      },
+    ],
+  },
+
+  nf_hospital: {
+    id: 'nf_hospital',
+    bpm: 58,
+    stepsPerBeat: 2,
+    steps: 32,
+    reverbWet: 0.68,
+    warmthHz: 1650,
+    chordInstrument: 'strings',
+    chordGain: 0.048,
+    chords: [
+      { step: 0, notes: ['C2', 'G2', 'Eb3'], len: 16 },
+      { step: 16, notes: ['B1', 'F#2', 'D3'], len: 16 },
+    ],
+    tracks: [
+      {
+        instrument: 'piano',
+        gain: 0.078,
+        detuneCents: -6,
+        steps: seq(
+          'G4 _ - - - - Eb4 _ - - - - - - - - | F#4 _ - - - - D4 _ - - - - - - - -'
+        ),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.09,
+        steps: seq('C2 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ | B1 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _'),
+      },
+    ],
+  },
+
+  nf_neighborhood: {
+    id: 'nf_neighborhood',
+    bpm: 72,
+    stepsPerBeat: 2,
+    steps: 32,
+    reverbWet: 0.58,
+    warmthHz: 2100,
+    chordInstrument: 'strings',
+    chordGain: 0.056,
+    chords: [
+      { step: 0, notes: ['E2', 'B2', 'G3'], len: 8 },
+      { step: 8, notes: ['C2', 'G2', 'E3'], len: 8 },
+      { step: 16, notes: ['A1', 'E2', 'C3'], len: 8 },
+      { step: 24, notes: ['B1', 'F#2', 'D#3'], len: 8 },
+    ],
+    tracks: [
+      {
+        instrument: 'piano',
+        gain: 0.088,
+        steps: seq(
+          'B4 _ - G4 F#4 _ E4 _ | E4 _ - - - C4 _ - | A4 _ - E4 - - C4 _ | D#4 _ - - B3 _ - -'
+        ),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.1,
+        steps: seq(
+          'E2 _ _ _ _ _ _ _ | C2 _ _ _ _ _ _ _ | A1 _ _ _ _ _ _ _ | B1 _ _ _ _ _ _ _'
+        ),
+      },
+    ],
+  },
+
+  nf_prison: {
+    id: 'nf_prison',
+    bpm: 96,
+    stepsPerBeat: 2,
+    steps: 32,
+    reverbWet: 0.48,
+    warmthHz: 2200,
+    chordInstrument: 'organ',
+    chordGain: 0.064,
+    chords: [
+      { step: 0, notes: ['C2', 'G2', 'Db3'], len: 16 },
+      { step: 16, notes: ['G1', 'D2', 'Ab2'], len: 16 },
+    ],
+    drums: 'T...H...T..K....T...H...T..KS..H',
+    drumGain: 0.125,
+    tracks: [
+      {
+        instrument: 'bass',
+        gain: 0.145,
+        steps: seq(
+          'C2 - C2 _ - - Db2 _ C2 - - - G1 _ - - | G1 - G1 _ - - Ab1 _ G1 - - - F1 _ - -'
+        ),
+      },
+      {
+        instrument: 'lead',
+        gain: 0.072,
+        detuneCents: -10,
+        steps: seq(
+          'Eb4 _ - - Db4 _ - - C4 _ - - - - - - | D4 _ - - Ab3 _ - - G3 _ - - - - - -'
+        ),
+      },
+    ],
+  },
+
+  nf_school: {
+    id: 'nf_school',
+    bpm: 64,
+    stepsPerBeat: 2,
+    steps: 32,
+    reverbWet: 0.6,
+    warmthHz: 2400,
+    chordInstrument: 'strings',
+    chordGain: 0.048,
+    chords: [
+      { step: 0, notes: ['F2', 'C3', 'A3'], len: 16 },
+      { step: 16, notes: ['D2', 'A2', 'F3'], len: 16 },
+    ],
+    tracks: [
+      {
+        instrument: 'musicBox',
+        gain: 0.092,
+        detuneCents: -18,
+        steps: seq(
+          'A5 _ - F5 - - C5 _ - - - - E5 _ - - | F5 _ - D5 - - A4 _ - - - - - - - -'
+        ),
+      },
+      {
+        instrument: 'piano',
+        gain: 0.06,
+        steps: seq(
+          'F3 - - - - - - - C4 - - - - - - - | D3 - - - - - - - A3 - - - - - - -'
+        ),
+      },
+    ],
+  },
+
+  nf_factory: {
+    id: 'nf_factory',
+    bpm: 112,
+    stepsPerBeat: 2,
+    steps: 32,
+    reverbWet: 0.4,
+    warmthHz: 2800,
+    chordInstrument: 'organ',
+    chordGain: 0.068,
+    chords: [
+      { step: 0, notes: ['D2', 'A2', 'Eb3'], len: 16 },
+      { step: 16, notes: ['C2', 'G2', 'F#3'], len: 16 },
+    ],
+    drums: 'K.H.S.K.K.H.T.SHK.H.S.K.K.T.SS.C',
+    drumGain: 0.14,
+    tracks: [
+      {
+        instrument: 'bass',
+        gain: 0.155,
+        steps: seq(
+          'D2 D2 - D2 F2 - D2 - Eb2 D2 - D2 C2 - - - | C2 C2 - C2 F#2 - C2 - D2 C2 - A1 G1 - - -'
+        ),
+      },
+      {
+        instrument: 'lead',
+        gain: 0.08,
+        detuneCents: -12,
+        steps: seq(
+          'A4 _ - - F4 _ - - Eb4 _ - - - - - - | G4 _ - - F#4 _ - - D4 _ - - - - - -'
+        ),
+      },
+    ],
+  },
+
+  nf_drowned: {
+    id: 'nf_drowned',
+    bpm: 60,
+    stepsPerBeat: 2,
+    steps: 48,
+    reverbWet: 0.72,
+    warmthHz: 1550,
+    chordInstrument: 'choir',
+    chordGain: 0.056,
+    chords: [
+      { step: 0, notes: ['C2', 'G2', 'Eb3'], len: 12 },
+      { step: 12, notes: ['Ab1', 'Eb2', 'C3'], len: 12 },
+      { step: 24, notes: ['F2', 'C3', 'Ab3'], len: 12 },
+      { step: 36, notes: ['G1', 'D2', 'B2'], len: 12 },
+    ],
+    tracks: [
+      {
+        // Distorted incomplete fragment of Mother's Lullaby
+        instrument: 'musicBox',
+        gain: 0.082,
+        detuneCents: -22,
+        steps: seq(
+          'G5 _ - E5 - - D5 _ - - - - | C5 _ - - - - - - - - - - | ' +
+          'Ab5 _ - G5 - - F5 _ - - - - | D5 _ - - - - - - - - - -'
+        ),
+      },
+      {
+        instrument: 'harp',
+        gain: 0.048,
+        steps: seq(
+          'C4 - G4 - - - Eb4 - - - - - | Ab3 - Eb4 - - - C4 - - - - - | ' +
+          'F3 - C4 - - - Ab3 - - - - - | G3 - D4 - - - B3 - - - - -'
+        ),
+      },
+    ],
+  },
+
+  nf_forest: {
+    id: 'nf_forest',
+    bpm: 64,
+    stepsPerBeat: 2,
+    steps: 32,
+    reverbWet: 0.65,
+    warmthHz: 1900,
+    chordInstrument: 'strings',
+    chordGain: 0.054,
+    chords: [
+      { step: 0, notes: ['D2', 'A2', 'F3'], len: 16 },
+      { step: 16, notes: ['Bb1', 'F2', 'D3'], len: 16 },
+    ],
+    tracks: [
+      {
+        // Incomplete echo of Beloved's Promise
+        instrument: 'piano',
+        gain: 0.082,
+        detuneCents: -10,
+        steps: seq(
+          'A4 _ - F4 - - E4 _ - - D4 _ - - - - | F4 _ - - - - Bb3 _ - - - - - - - -'
+        ),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.095,
+        steps: seq('D2 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ | Bb1 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _'),
+      },
+    ],
+  },
+
+  nf_cathedral: {
+    id: 'nf_cathedral',
+    bpm: 76,
+    stepsPerBeat: 2,
+    steps: 32,
+    reverbWet: 0.64,
+    warmthHz: 2600,
+    chordInstrument: 'choir',
+    chordGain: 0.072,
+    chords: [
+      { step: 0, notes: ['A1', 'E2', 'C3'], len: 8 },
+      { step: 8, notes: ['F1', 'C2', 'A2'], len: 8 },
+      { step: 16, notes: ['D2', 'A2', 'F3'], len: 8 },
+      { step: 24, notes: ['E1', 'B1', 'G#2'], len: 8 },
+    ],
+    tracks: [
+      {
+        instrument: 'organ',
+        gain: 0.076,
+        steps: seq(
+          'E4 _ - - C4 _ - - | F4 _ - - A3 _ - - | D4 _ - - F3 _ - - | E4 _ - - G#3 _ - -'
+        ),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.12,
+        steps: seq('A1 _ _ _ _ _ _ _ | F1 _ _ _ _ _ _ _ | D2 _ _ _ _ _ _ _ | E1 _ _ _ _ _ _ _'),
+      },
+    ],
+  },
+
+  nf_boss_keeper: {
+    id: 'nf_boss_keeper',
+    bpm: 126,
+    stepsPerBeat: 2,
+    steps: 32,
+    reverbWet: 0.36,
+    warmthHz: 3400,
+    chordInstrument: 'organ',
+    chordGain: 0.078,
+    chords: [
+      { step: 0, notes: ['C2', 'G2', 'Db3'], len: 8 },
+      { step: 8, notes: ['Ab1', 'Eb2', 'C3'], len: 8 },
+      { step: 16, notes: ['F1', 'C2', 'Ab2'], len: 8 },
+      { step: 24, notes: ['G1', 'D2', 'B2'], len: 8 },
+    ],
+    drums: 'CKH.S.K.KKH.S.K.CKH.S.K.T.T.SSCC',
+    drumGain: 0.145,
+    tracks: [
+      {
+        instrument: 'lead',
+        gain: 0.115,
+        detuneCents: -6,
+        steps: seq(
+          'G4 G4 Ab4 G4 Eb4 _ C4 _ | Ab4 _ G4 F4 Eb4 _ C4 _ | F4 _ Ab4 C5 Db5 _ C5 _ | B4 _ _ _ G4 _ - -'
+        ),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.155,
+        steps: buildBass([
+          { step: 0, notes: ['C2', 'G2'], len: 8 },
+          { step: 8, notes: ['Ab1', 'Eb2'], len: 8 },
+          { step: 16, notes: ['F1', 'C2'], len: 8 },
+          { step: 24, notes: ['G1', 'D2'], len: 8 },
+        ], 32, 'driving'),
+      },
+    ],
+  },
+
+  nf_boss_judge: {
+    id: 'nf_boss_judge',
+    bpm: 136,
+    stepsPerBeat: 2,
+    steps: 64,
+    reverbWet: 0.44,
+    warmthHz: 3900,
+    chordInstrument: 'choir',
+    chordGain: 0.088,
+    chords: BOSS_CHORDS,
+    drums: 'CKH.S.HHK.H.S.H.CKH.S.HHK.T.SSCCCKH.S.HHK.H.S.H.K.K.S.S.T.T.K.SC',
+    drumGain: 0.14,
+    tracks: [
+      {
+        instrument: 'lead',
+        gain: 0.125,
+        detuneCents: -5,
+        steps: seq(
+          'A5 _ E5 C5 B4 _ A4 _ | F5 _ C5 A4 G4 _ F4 _ | D5 _ F5 A5 Bb5 _ A5 _ | G#5 _ _ _ E5 _ - - | ' +
+          'C6 _ B5 A5 E5 _ C5 _ | D5 _ G5 B5 A5 _ G5 _ | F5 _ A5 C6 B5 _ A5 _ | G#5 _ B5 _ E6 _ - -'
+        ),
+      },
+      {
+        instrument: 'organ',
+        gain: 0.072,
+        steps: chordsToArp(BOSS_CHORDS, 64, [0, 2, 1, 3, 2, 3, 1, 2], 12),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.16,
+        steps: buildBass(BOSS_CHORDS, 64, 'driving'),
+      },
+    ],
+  },
+
+  nf_ending: {
+    id: 'nf_ending',
+    bpm: 56,
+    stepsPerBeat: 2,
+    steps: 32,
+    reverbWet: 0.72,
+    warmthHz: 1850,
+    chordInstrument: 'strings',
+    chordGain: 0.044,
+    chords: [
+      { step: 0, notes: ['A2', 'E3', 'C4'], len: 16 },
+      { step: 16, notes: ['F2', 'C3', 'A3'], len: 16 },
+    ],
+    tracks: [
+      {
+        instrument: 'piano',
+        gain: 0.086,
+        steps: seq(
+          'E5 _ - - C5 _ - - B4 _ - - A4 _ - - | - - - - - - - - F4 _ - - - - - -'
+        ),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.082,
+        steps: seq('A2 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ | F2 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _'),
+      },
+    ],
   },
 };

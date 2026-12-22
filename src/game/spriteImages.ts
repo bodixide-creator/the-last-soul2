@@ -90,6 +90,13 @@ export interface SpriteSheetPack {
   storyFlashUrls: string[];
   /** Cached HTMLImageElement of parchment letter background for canvas pickups */
   letterBgImage?: HTMLImageElement;
+  /** NO FORGIVENESS secret chapter sprite sheets & parallax backdrops */
+  nfCharacters: ExtractedFrame[]; // [0..3]=Mara(idle,talk,walk,turn), [4..5]=Witness(idle,lean), [6..7]=Child(idle,walk)
+  nfCastAnim: ExtractedFrame[]; // [0..1]=Mara(cold,tired), [2]=Child(point), [3]=skip, [4..7]=MotherEcho(idle,reach,bow,glitch)
+  nfBosses: ExtractedFrame[]; // [0..1]=Abandoned, [2..3]=Keeper, [4..5]=Consequence, [6..7]=FinalJudge
+  nfEnemies: ExtractedFrame[]; // 0=HollowPatient,1=LeftBehind,2=Prisoner,3=Classmate,4=Furnace,5=Drowned,6=Remembered,7=HollowLunge
+  nfBgHospital?: HTMLImageElement;
+  nfBgCathedral?: HTMLImageElement;
 }
 
 export const LETTER_PARCHMENT_URL = '/src/assets/images/letter_parchment_bg_1797885310348.jpg';
@@ -134,6 +141,12 @@ export const SPRITE_SHEET_URLS = {
   bossesExtra: '/src/assets/images/bosses_extra_motion_sheet_1797919574932.jpg',
   storyFlash: '/src/assets/images/story_flash_sheet_1797921250776.jpg',
   letterBg: LETTER_PARCHMENT_URL,
+  nfCharacters: '/src/assets/images/nf_characters_sheet_1797979385192.jpg',
+  nfCastAnim: '/src/assets/images/nf_cast_anim_sheet_1797979387514.jpg',
+  nfBosses: '/src/assets/images/nf_bosses_sheet_1797979388062.jpg',
+  nfEnemies: '/src/assets/images/nf_enemies_sheet_1797979388386.jpg',
+  nfBgHospital: '/src/assets/images/nf_bg_hospital_city_1797979390097.jpg',
+  nfBgCathedral: '/src/assets/images/nf_bg_factory_cathedral_1797979390240.jpg',
 } as const;
 
 let cachedPack: SpriteSheetPack | null = null;
@@ -504,6 +517,10 @@ export function getSpritePack(): SpriteSheetPack {
       bossesExtra: [],
       storyFlash: [],
       storyFlashUrls: [],
+      nfCharacters: [],
+      nfCastAnim: [],
+      nfBosses: [],
+      nfEnemies: [],
     };
   }
 
@@ -805,6 +822,58 @@ export function getSpritePack(): SpriteSheetPack {
       }
       if (letterBgImg) {
         cachedPack.letterBgImage = letterBgImg;
+      }
+
+      // Load NO FORGIVENESS secret chapter sprite sheets & atmospheric backdrops
+      const [
+        nfCharImg,
+        nfCastImg,
+        nfBossImg,
+        nfEnemyImg,
+        nfBgHospImg,
+        nfBgCathImg,
+      ] = await Promise.all([
+        loadImage(SPRITE_SHEET_URLS.nfCharacters),
+        loadImage(SPRITE_SHEET_URLS.nfCastAnim),
+        loadImage(SPRITE_SHEET_URLS.nfBosses),
+        loadImage(SPRITE_SHEET_URLS.nfEnemies),
+        loadImage(SPRITE_SHEET_URLS.nfBgHospital),
+        loadImage(SPRITE_SHEET_URLS.nfBgCathedral),
+      ]);
+      if (cachedPack) {
+        if (nfCharImg) {
+          cachedPack.nfCharacters = sliceSheetByRows(nfCharImg, 2, 4, {
+            strictGrid: true,
+            makeFlash: true,
+            cellInset: 3,
+          }).flat();
+        }
+        await yieldToMain();
+        if (nfCastImg) {
+          cachedPack.nfCastAnim = sliceSheetByRows(nfCastImg, 2, 4, {
+            strictGrid: true,
+            makeFlash: false,
+            cellInset: 3,
+          }).flat();
+        }
+        await yieldToMain();
+        if (nfBossImg) {
+          cachedPack.nfBosses = sliceSheetByRows(nfBossImg, 2, 4, {
+            strictGrid: true,
+            makeFlash: true,
+            cellInset: 3,
+          }).flat();
+        }
+        await yieldToMain();
+        if (nfEnemyImg) {
+          cachedPack.nfEnemies = sliceSheetByRows(nfEnemyImg, 2, 4, {
+            strictGrid: true,
+            makeFlash: true,
+            cellInset: 3,
+          }).flat();
+        }
+        if (nfBgHospImg) cachedPack.nfBgHospital = nfBgHospImg;
+        if (nfBgCathImg) cachedPack.nfBgCathedral = nfBgCathImg;
       }
 
       cachedPack.ready = true;
