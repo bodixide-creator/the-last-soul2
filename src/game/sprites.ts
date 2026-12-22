@@ -1,7 +1,9 @@
 import { getSpritePack, type ExtractedFrame } from './spriteImages';
 import type {
   BossId,
+  CutsceneActorPose,
   EnemyKind,
+  ObstacleDef,
   PlayerAnimState,
   PropDef,
   PuzzleNodeKind,
@@ -70,8 +72,9 @@ export function drawHero(
   }
 
   const pack = getSpritePack();
-  if (pack.ready && pack.hero.length === 8) {
+  if (pack.hero.length === 8) {
     const hasExtra = pack.heroExtra.length === 8;
+    const hasInteract = pack.heroInteract.length >= 4;
     const refH = Math.max(1, pack.hero[0].h);
     const targetBodyH = 60;
     const baseScale = targetBodyH / refH;
@@ -164,6 +167,21 @@ export function drawHero(
     } else if (anim.name === 'interact' && hasExtra) {
       frame = pack.heroExtra[5];
       frameScale = (targetBodyH / Math.max(1, pack.heroExtra[0].h)) * 0.86;
+    } else if (anim.name === 'pullLever') {
+      frame = hasInteract ? pack.heroInteract[0] : hasExtra ? pack.heroExtra[5] : pack.hero[7];
+      frameScale = (targetBodyH / Math.max(1, frame.h)) * (hasInteract ? 0.98 : 0.92);
+      offsetX = 4;
+    } else if (anim.name === 'reachMemory') {
+      frame = hasInteract ? pack.heroInteract[1] : hasExtra ? pack.heroExtra[6] : pack.hero[0];
+      frameScale = (targetBodyH / Math.max(1, frame.h)) * 1.02;
+      offsetX = 3;
+    } else if (anim.name === 'kindleBrazier') {
+      frame = hasInteract ? pack.heroInteract[2] : hasExtra ? pack.heroExtra[5] : pack.hero[0];
+      frameScale = (targetBodyH / Math.max(1, frame.h)) * 0.98;
+      offsetX = 2;
+    } else if (anim.name === 'lookUp') {
+      frame = hasInteract ? pack.heroInteract[3] : pack.hero[0];
+      frameScale = (targetBodyH / Math.max(1, frame.h)) * 1.02;
     } else if (anim.name === 'soulPulse' && hasExtra) {
       frame = pack.heroExtra[6];
       frameScale = (targetBodyH / Math.max(1, pack.heroExtra[0].h)) * 1.06;
@@ -387,11 +405,17 @@ export function drawGhost(
   y: number,
   time: number,
   alpha = 1,
-  pose: 'idle' | 'sit' | 'reach' = 'idle',
+  pose: CutsceneActorPose = 'idle',
   facing: 1 | -1 = -1
 ): void {
   if (alpha <= 0.01) return;
-  const floatY = pose === 'sit' ? 0 : Math.sin(time * 1.9) * 5;
+  const isWalking = pose === 'walk';
+  const floatY =
+    pose === 'sit' || pose === 'kneel'
+      ? 0
+      : isWalking
+      ? -Math.abs(Math.sin(time * 7.2)) * 3.5
+      : Math.sin(time * 1.9) * 5;
 
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y + floatY));
@@ -399,22 +423,57 @@ export function drawGhost(
   ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
 
   const glowColor =
-    character === 'mother' ? 'rgba(176, 208, 236, 0.2)' : 'rgba(196, 212, 240, 0.18)';
-  const grad = ctx.createRadialGradient(0, -38, 4, 0, -38, 56);
+    character === 'mother' ? 'rgba(176, 208, 236, 0.24)' : 'rgba(196, 212, 240, 0.22)';
+  const grad = ctx.createRadialGradient(0, -38, 4, 0, -38, 60);
   grad.addColorStop(0, glowColor);
   grad.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.arc(0, -38, 56, 0, Math.PI * 2);
+  ctx.arc(0, -38, 60, 0, Math.PI * 2);
   ctx.fill();
 
   const pack = getSpritePack();
-  if (pack.ready && pack.ghosts.length === 4) {
+  const targetH = character === 'mother' ? 84 : 76;
+  const ext = character === 'mother' ? pack.motherExt : pack.loveExt;
+  let frame: ExtractedFrame | null = null;
+  let refH = 1;
+
+  if (ext.length >= 4) {
+    if (pose === 'walk') {
+      frame = Math.floor(time * 6.5) % 2 === 0 ? ext[0] : ext[1];
+    } else if (pose === 'comfort' || pose === 'reach') {
+      frame = ext[2];
+    } else if (pose === 'wave' || pose === 'heart') {
+      frame = ext[3];
+    } else if (pose === 'sit' && pack.ghosts.length === 4 && character === 'love') {
+      frame = pack.ghosts[3];
+    }
+    if (frame && frame.h > 4) {
+      refH = frame.h;
+    } else {
+      frame = null;
+    }
+  }
+
+  if (!frame && pack.ghosts.length === 4) {
     const idx =
-      character === 'mother' ? (pose === 'reach' ? 1 : 0) : pose === 'sit' ? 3 : 2;
-    const refH = Math.max(1, character === 'mother' ? pack.ghosts[0].h : pack.ghosts[2].h);
-    const targetH = character === 'mother' ? 84 : 76;
-    drawFrameAnchored(ctx, pack.ghosts[idx], targetH / refH);
+      character === 'mother'
+        ? pose === 'reach' || pose === 'comfort'
+          ? 1
+          : 0
+        : pose === 'sit'
+        ? 3
+        : 2;
+    frame = pack.ghosts[idx];
+    refH = Math.max(1, character === 'mother' ? pack.ghosts[0].h : pack.ghosts[2].h);
+  }
+
+  if (frame) {
+    // Gentle waving sway when bidding farewell
+    if (pose === 'wave') {
+      ctx.rotate(Math.sin(time * 5.2) * 0.035);
+    }
+    drawFrameAnchored(ctx, frame, targetH / refH);
     ctx.restore();
     return;
   }
@@ -456,10 +515,74 @@ export function drawEnemy(
   let targetH = h;
   let offsetY = 0;
 
-  if (pack.ready) {
-    if (kind === 'watcher' && pack.watcher.length >= 4) {
-      refH = pack.watcher[0].h;
-      targetH = 74;
+  const hasMotion = pack.enemiesMotion.length >= 8;
+  // enemiesMotion: [0:watcherIdleB, 1:watcherLunge, 2:chargerSnarl, 3:chargerSkid, 4:sentinelGuard, 5:sentinelSlam, 6:spitterCharge, 7:fleerBlink]
+  if (kind === 'watcher' && pack.watcher.length >= 4) {
+    refH = pack.watcher[0].h;
+    targetH = 74;
+    if (state === 'attack' && hasMotion) {
+      frame = Math.floor(time * 16) % 2 === 0 ? pack.enemiesMotion[1] : pack.watcher[3];
+    } else if (state === 'idle' && hasMotion && Math.floor(time * 2.2) % 2 === 1) {
+      frame = pack.enemiesMotion[0];
+    } else {
+      const idx =
+        state === 'attack'
+          ? 3
+          : state === 'windup'
+          ? 2
+          : state === 'patrol'
+          ? Math.floor(time * 7) % 2
+          : 0;
+      frame = pack.watcher[idx];
+    }
+  } else if (kind === 'charger' && pack.charger.length >= 4) {
+    refH = pack.charger[0].h;
+    targetH = 54;
+    if (state === 'windup' && hasMotion) {
+      frame = Math.floor(time * 14) % 2 === 0 ? pack.enemiesMotion[2] : pack.charger[2];
+    } else if (state === 'hurt' && hasMotion) {
+      frame = pack.enemiesMotion[3];
+    } else {
+      const idx =
+        state === 'attack'
+          ? 3
+          : state === 'windup'
+          ? 2
+          : state === 'patrol'
+          ? Math.floor(time * 9) % 2 === 0
+            ? 1
+            : 5 < pack.charger.length
+            ? 5
+            : 0
+          : 0;
+      frame = pack.charger[idx];
+    }
+  } else if (kind === 'fleer' && pack.fleer.length >= 2) {
+    refH = pack.fleer[0].h;
+    targetH = 52;
+    offsetY = -12 + Math.sin(time * 5.2 + x * 0.05) * 6;
+    if (state === 'flee' && hasMotion && Math.floor(time * 10) % 2 === 0) {
+      frame = pack.enemiesMotion[7];
+    } else {
+      frame = state === 'flee' ? pack.fleer[1] : pack.fleer[0];
+    }
+  } else if (kind === 'spitter' && pack.spitter.length >= 2) {
+    refH = pack.spitter[0].h;
+    targetH = 66;
+    offsetY = -14 + Math.sin(time * 3.4 + x * 0.03) * 6;
+    if (state === 'windup' && hasMotion) {
+      frame = pack.enemiesMotion[6];
+    } else {
+      frame = state === 'windup' || state === 'attack' ? pack.spitter[1] : pack.spitter[0];
+    }
+  } else if (kind === 'sentinel' && pack.sentinel.length >= 4) {
+    refH = pack.sentinel[0].h;
+    targetH = 88;
+    if (state === 'windup' && hasMotion) {
+      frame = pack.enemiesMotion[4];
+    } else if (state === 'attack' && hasMotion) {
+      frame = Math.floor(time * 14) % 2 === 0 ? pack.enemiesMotion[5] : pack.sentinel[3];
+    } else {
       const idx =
         state === 'attack'
           ? 3
@@ -467,44 +590,6 @@ export function drawEnemy(
           ? 2
           : state === 'patrol'
           ? Math.floor(time * 6) % 2
-          : 0;
-      frame = pack.watcher[idx];
-    } else if (kind === 'charger' && pack.charger.length >= 4) {
-      refH = pack.charger[0].h;
-      targetH = 54;
-      const idx =
-        state === 'attack'
-          ? 3
-          : state === 'windup'
-          ? 2
-          : state === 'patrol'
-          ? Math.floor(time * 8) % 2 === 0
-            ? 1
-            : 5 < pack.charger.length
-            ? 5
-            : 0
-          : 0;
-      frame = pack.charger[idx];
-    } else if (kind === 'fleer' && pack.fleer.length >= 2) {
-      refH = pack.fleer[0].h;
-      targetH = 52;
-      offsetY = -12 + Math.sin(time * 5.2 + x * 0.05) * 6;
-      frame = state === 'flee' ? pack.fleer[1] : pack.fleer[0];
-    } else if (kind === 'spitter' && pack.spitter.length >= 2) {
-      refH = pack.spitter[0].h;
-      targetH = 66;
-      offsetY = -14 + Math.sin(time * 3.4 + x * 0.03) * 6;
-      frame = state === 'windup' || state === 'attack' ? pack.spitter[1] : pack.spitter[0];
-    } else if (kind === 'sentinel' && pack.sentinel.length >= 4) {
-      refH = pack.sentinel[0].h;
-      targetH = 88;
-      const idx =
-        state === 'attack'
-          ? 3
-          : state === 'windup'
-          ? 2
-          : state === 'patrol'
-          ? Math.floor(time * 5.5) % 2
           : 0;
       frame = pack.sentinel[idx];
     }
@@ -598,10 +683,16 @@ export function drawBoss(
   let targetH = 156;
   let hoverY = 0;
 
-  if (pack.ready) {
-    if (id === 'denial' && pack.denial.length >= 4) {
-      refH = pack.denial[0].h;
-      targetH = 156;
+  const hasBossExtra = pack.bossesExtra.length >= 8;
+  // bossesExtra: [0:denialLunge, 1:denialShield, 2:envyDaggers, 3:envyWhip, 4:wrathLeap, 5:wrathSlam, 6:despairKneel, 7:despairSummon]
+  if (id === 'denial' && pack.denial.length >= 4) {
+    refH = pack.denial[0].h;
+    targetH = 156;
+    if (shieldActive && hasBossExtra) {
+      frame = pack.bossesExtra[1];
+    } else if (state === 'attack' && hasBossExtra && (moveName === 'lunge' || moveName === 'dash' || Math.floor(time * 10) % 2 === 0)) {
+      frame = pack.bossesExtra[0];
+    } else {
       frame =
         state === 'attack'
           ? pack.denial[3]
@@ -610,35 +701,41 @@ export function drawBoss(
           : state === 'approach'
           ? pack.denial[1]
           : pack.denial[0];
-      hoverY = state === 'approach' ? bob : bob * 0.3;
-    } else if (id === 'greed' && pack.greed.length >= 4) {
-      refH = pack.greed[0].h;
-      targetH = 152;
-      const ga = pack.greedAttacks;
-      if (ga.length >= 4 && (state === 'windup' || state === 'attack')) {
-        if (moveName === 'vault_crush' || moveName === 'slam') {
-          frame = state === 'windup' ? ga[0] : ga[1];
-        } else if (moveName === 'gilded_leap') {
-          frame = state === 'windup' ? ga[0] : ga[2];
-          if (state === 'attack') hoverY = -12 + Math.sin(time * 18) * 6;
-        } else if (moveName === 'chain_sweep' || moveName === 'coin_barrage' || moveName === 'toss') {
-          frame = state === 'windup' ? ga[0] : ga[3];
-        }
+    }
+    hoverY = state === 'approach' ? bob : bob * 0.3;
+  } else if (id === 'greed' && pack.greed.length >= 4) {
+    refH = pack.greed[0].h;
+    targetH = 152;
+    const ga = pack.greedAttacks;
+    if (ga.length >= 4 && (state === 'windup' || state === 'attack')) {
+      if (moveName === 'vault_crush' || moveName === 'slam') {
+        frame = state === 'windup' ? ga[0] : ga[1];
+      } else if (moveName === 'gilded_leap') {
+        frame = state === 'windup' ? ga[0] : ga[2];
+        if (state === 'attack') hoverY = -12 + Math.sin(time * 18) * 6;
+      } else if (moveName === 'chain_sweep' || moveName === 'coin_barrage' || moveName === 'toss') {
+        frame = state === 'windup' ? ga[0] : ga[3];
       }
-      if (!frame) {
-        frame =
-          state === 'attack'
-            ? pack.greed[3]
-            : state === 'windup' || shieldActive
-            ? pack.greed[2]
-            : state === 'approach'
-            ? pack.greed[1]
-            : pack.greed[0];
-      }
-    } else if (id === 'envy' && pack.envy.length >= 4) {
-      refH = pack.envy[0].h;
-      targetH = 156;
-      hoverY = bob * 1.1;
+    }
+    if (!frame) {
+      frame =
+        state === 'attack'
+          ? pack.greed[3]
+          : state === 'windup' || shieldActive
+          ? pack.greed[2]
+          : state === 'approach'
+          ? pack.greed[1]
+          : pack.greed[0];
+    }
+  } else if (id === 'envy' && pack.envy.length >= 4) {
+    refH = pack.envy[0].h;
+    targetH = 156;
+    hoverY = bob * 1.1;
+    if (state === 'attack' && hasBossExtra) {
+      frame = moveName === 'whip' || moveName === 'sweep' ? pack.bossesExtra[3] : pack.bossesExtra[2];
+    } else if (state === 'windup' && hasBossExtra) {
+      frame = pack.bossesExtra[2];
+    } else {
       frame =
         state === 'attack'
           ? pack.envy[3]
@@ -647,37 +744,44 @@ export function drawBoss(
           : state === 'approach'
           ? pack.envy[1]
           : pack.envy[0];
-    } else if (id === 'apathy' && pack.apathy.length >= 4) {
-      refH = pack.apathy[0].h;
-      targetH = 156;
-      const aa = pack.apathyAttacks;
-      if (aa.length >= 8 && (state === 'windup' || state === 'attack' || shieldActive)) {
-        if (shieldActive || moveName === 'regen') {
-          frame = aa[6];
-        } else if (moveName === 'mire_cleave' || moveName === 'sweep') {
-          frame = state === 'windup' ? aa[0] : aa[1];
-        } else if (moveName === 'heavy_grasp') {
-          frame = state === 'windup' ? aa[4] : aa[5];
-        } else if (moveName === 'spores_volley') {
-          frame = state === 'windup' ? aa[2] : aa[2];
-          if (state === 'attack') hoverY = -4;
-        } else if (moveName === 'sinkhole_erupt' || moveName === 'roots') {
-          frame = state === 'windup' ? aa[4] : phase >= 2 ? aa[7] : aa[3];
-        }
+    }
+  } else if (id === 'apathy' && pack.apathy.length >= 4) {
+    refH = pack.apathy[0].h;
+    targetH = 156;
+    const aa = pack.apathyAttacks;
+    if (aa.length >= 8 && (state === 'windup' || state === 'attack' || shieldActive)) {
+      if (shieldActive || moveName === 'regen') {
+        frame = aa[6];
+      } else if (moveName === 'mire_cleave' || moveName === 'sweep') {
+        frame = state === 'windup' ? aa[0] : aa[1];
+      } else if (moveName === 'heavy_grasp') {
+        frame = state === 'windup' ? aa[4] : aa[5];
+      } else if (moveName === 'spores_volley') {
+        frame = aa[2];
+        if (state === 'attack') hoverY = -4;
+      } else if (moveName === 'sinkhole_erupt' || moveName === 'roots') {
+        frame = state === 'windup' ? aa[4] : phase >= 2 ? aa[7] : aa[3];
       }
-      if (!frame) {
-        frame =
-          state === 'attack'
-            ? pack.apathy[3]
-            : state === 'windup' || shieldActive
-            ? pack.apathy[2]
-            : state === 'approach'
-            ? pack.apathy[1]
-            : pack.apathy[0];
-      }
-    } else if (id === 'wrath' && pack.wrath.length >= 6) {
-      refH = pack.wrath[0].h;
-      targetH = 166;
+    }
+    if (!frame) {
+      frame =
+        state === 'attack'
+          ? pack.apathy[3]
+          : state === 'windup' || shieldActive
+          ? pack.apathy[2]
+          : state === 'approach'
+          ? pack.apathy[1]
+          : pack.apathy[0];
+    }
+  } else if (id === 'wrath' && pack.wrath.length >= 6) {
+    refH = pack.wrath[0].h;
+    targetH = 166;
+    if (state === 'attack' && hasBossExtra) {
+      frame = moveName === 'leap' || moveName === 'jump' ? pack.bossesExtra[4] : pack.bossesExtra[5];
+      if (moveName === 'leap' || moveName === 'jump') hoverY = -14;
+    } else if (state === 'windup' && hasBossExtra) {
+      frame = pack.bossesExtra[4];
+    } else {
       frame =
         state === 'attack'
           ? pack.wrath[5]
@@ -690,10 +794,16 @@ export function drawBoss(
           : Math.floor(time * 2.5) % 2 === 0
           ? pack.wrath[0]
           : pack.wrath[3];
-    } else if (id === 'despair' && pack.despair.length >= 4) {
-      refH = pack.despair[0].h;
-      targetH = 178;
-      hoverY = bob * 1.2;
+    }
+  } else if (id === 'despair' && pack.despair.length >= 4) {
+    refH = pack.despair[0].h;
+    targetH = 178;
+    hoverY = bob * 1.2;
+    if (hasBossExtra && state === 'windup') {
+      frame = pack.bossesExtra[7];
+    } else if (hasBossExtra && phase >= 4 && state === 'idle') {
+      frame = pack.bossesExtra[6];
+    } else {
       frame =
         state === 'attack'
           ? pack.despair[2]
@@ -1690,27 +1800,51 @@ export function drawMemoryCollectible(
   time: number
 ): void {
   const fy = Math.sin(time * 2.9 + x * 0.04) * 5.5;
-  const tilt = Math.sin(time * 1.7 + x * 0.02) * 0.14;
+  const tilt = Math.sin(time * 1.7 + x * 0.02) * 0.1;
   const isWarm = kind === 'letter' || kind === 'object';
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y + fy));
 
-  // Ethereal halo behind puzzle shard
-  const pulse = 1 + Math.sin(time * 4.2 + x * 0.03) * 0.1;
-  const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 34 * pulse);
-  g.addColorStop(0, isWarm ? 'rgba(244, 214, 150, 0.62)' : 'rgba(182, 218, 250, 0.62)');
-  g.addColorStop(0.55, isWarm ? 'rgba(218, 178, 110, 0.18)' : 'rgba(152, 198, 240, 0.18)');
+  // Ethereal halo behind keepsake
+  const pulse = 1 + Math.sin(time * 4.2 + x * 0.03) * 0.12;
+  const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 38 * pulse);
+  g.addColorStop(0, isWarm ? 'rgba(244, 214, 150, 0.65)' : 'rgba(182, 218, 250, 0.65)');
+  g.addColorStop(0.55, isWarm ? 'rgba(218, 178, 110, 0.2)' : 'rgba(152, 198, 240, 0.2)');
   g.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.arc(0, 0, 34 * pulse, 0, Math.PI * 2);
+  ctx.arc(0, 0, 38 * pulse, 0, Math.PI * 2);
   ctx.fill();
+
+  const pack = getSpritePack();
+  // Use 2-frame animated story collectible sprites when loaded:
+  // col 0=letter, 1=pocketWatch(object), 2=teacup(echo fallback), 3=familyPhoto(photo)
+  const useFrameB = Math.floor(time * 3.6 + x * 0.05) % 2 === 1;
+  const row = useFrameB && pack.collectiblesFrameB.length >= 4 ? pack.collectiblesFrameB : pack.collectiblesFrameA;
+  const colIdx = kind === 'letter' ? 0 : kind === 'object' ? 1 : kind === 'photo' ? 3 : 2;
+  const sprite =
+    kind === 'echo' && pack.worldObstacles.length >= 8
+      ? pack.worldObstacles[7] // crystal echo shard
+      : row[colIdx];
+
+  if (sprite && sprite.w > 4 && sprite.h > 4) {
+    ctx.rotate(tilt * 0.6);
+    const targetSize = 36;
+    const sc = targetSize / Math.max(sprite.w, sprite.h);
+    const dw = sprite.w * sc;
+    const dh = sprite.h * sc;
+    const prevSmooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(sprite.canvas, -dw / 2, -dh / 2, dw, dh);
+    ctx.imageSmoothingEnabled = prevSmooth;
+    ctx.restore();
+    return;
+  }
 
   ctx.rotate(tilt);
 
-  // Interlocking jigsaw puzzle piece silhouette
+  // Interlocking jigsaw puzzle piece fallback while loading
   traceJigsawPiecePath(ctx, 22);
-  const pack = getSpritePack();
   if (isWarm && pack.letterBgImage) {
     ctx.save();
     ctx.clip();
@@ -1731,34 +1865,148 @@ export function drawMemoryCollectible(
     ctx.fill();
   }
 
-  // Luminous golden/silver puzzle bevel rim
   ctx.lineWidth = 1.8;
   ctx.strokeStyle = isWarm ? '#fff2cf' : '#eef7ff';
   ctx.stroke();
+  ctx.restore();
+}
 
-  // Inner engraved emblem
-  if (kind === 'letter') {
-    ctx.fillStyle = '#7b2427'; // crimson wax dot
+export interface ObstacleRenderState {
+  x: number;
+  y: number;
+  angle: number;
+  active: boolean;
+  warning: boolean;
+  shakeOffset: number;
+  fallen: boolean;
+  alpha: number;
+}
+
+/**
+ * Renders animated dynamic world hazards & interactive platforms using
+ * worldObstacles sprite sheet (0=pendulum, 1=spikesRetracted, 2=spikesExtended,
+ * 3=crusherBlock, 4=floatingRunePlatform, 5=crackedBridgePlank).
+ */
+export function drawObstacle(
+  ctx: CanvasRenderingContext2D,
+  def: ObstacleDef,
+  st: ObstacleRenderState,
+  time: number
+): void {
+  if (st.alpha <= 0.02) return;
+  const pack = getSpritePack();
+  const frames = pack.worldObstacles;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, st.alpha));
+
+  if (def.kind === 'pendulum') {
+    const pivotX = def.x;
+    const pivotY = def.y;
+    const len = def.h;
+    ctx.translate(pivotX, pivotY);
+    // Anchor bracket
+    px(ctx, -10, -6, 20, 10, '#3a404c');
+    ctx.rotate(st.angle);
+    // Chain & rod
+    ctx.strokeStyle = '#5c6370';
+    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.arc(3, 2, 3.2, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (kind === 'photo') {
-    ctx.fillStyle = '#3b4a5e';
-    ctx.fillRect(-4.5, -4.5, 9, 7);
-  } else if (kind === 'object') {
-    ctx.fillStyle = '#fff5d9';
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, len - 18);
+    ctx.stroke();
+    // Danger glow at tip
+    const bladeGlow = ctx.createRadialGradient(0, len, 4, 0, len, 42);
+    bladeGlow.addColorStop(0, 'rgba(220, 92, 92, 0.25)');
+    bladeGlow.addColorStop(1, 'rgba(220, 92, 92, 0)');
+    ctx.fillStyle = bladeGlow;
     ctx.beginPath();
-    ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
+    ctx.arc(0, len, 42, 0, Math.PI * 2);
     ctx.fill();
-  } else {
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(0, -4.5);
-    ctx.lineTo(3.5, 0);
-    ctx.lineTo(0, 4.5);
-    ctx.lineTo(-3.5, 0);
-    ctx.closePath();
-    ctx.fill();
+
+    if (frames[0] && frames[0].w > 4) {
+      const f = frames[0];
+      const sc = Math.max(def.w, 64) / Math.max(1, f.w);
+      ctx.drawImage(f.canvas, -(f.w * sc) / 2, len - (f.h * sc) * 0.65, f.w * sc, f.h * sc);
+    } else {
+      ctx.fillStyle = '#aeb6c4';
+      ctx.beginPath();
+      ctx.arc(0, len, 24, 0, Math.PI);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (def.kind === 'spikes') {
+    const ox = def.x;
+    const oy = def.y;
+    const count = Math.max(1, Math.round(def.w / 32));
+    const segW = def.w / count;
+    // Warning crimson glow before popping up
+    if (st.warning && !st.active) {
+      ctx.fillStyle = `rgba(224, 78, 78, ${0.3 + Math.sin(time * 28) * 0.18})`;
+      ctx.fillRect(ox, oy + def.h - 10, def.w, 12);
+    }
+    const spikeFrame = st.active ? frames[2] : frames[1];
+    for (let i = 0; i < count; i++) {
+      const sx = ox + i * segW;
+      if (spikeFrame && spikeFrame.w > 4) {
+        ctx.drawImage(spikeFrame.canvas, sx, oy, segW, def.h);
+      } else if (st.active) {
+        ctx.fillStyle = '#c8cfd9';
+        ctx.beginPath();
+        ctx.moveTo(sx + 2, oy + def.h);
+        ctx.lineTo(sx + segW / 2, oy + 4);
+        ctx.lineTo(sx + segW - 2, oy + def.h);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        px(ctx, sx + 2, oy + def.h - 6, segW - 4, 6, '#3b4250');
+      }
+    }
+  } else if (def.kind === 'crusher') {
+    const cx = st.x + st.shakeOffset;
+    const cy = st.y;
+    // Guide chains above crusher
+    px(ctx, cx + 10, def.y - 120, 4, cy - (def.y - 120), '#4a505e');
+    px(ctx, cx + def.w - 14, def.y - 120, 4, cy - (def.y - 120), '#4a505e');
+    if (st.warning) {
+      ctx.fillStyle = 'rgba(235, 90, 76, 0.2)';
+      ctx.fillRect(cx - 2, cy + def.h, def.w + 4, (def.range ?? 160));
+    }
+    if (frames[3] && frames[3].w > 4) {
+      ctx.drawImage(frames[3].canvas, cx, cy, def.w, def.h);
+    } else {
+      px(ctx, cx, cy, def.w, def.h, '#3a3f4a');
+      px(ctx, cx + 4, cy + def.h - 8, def.w - 8, 8, '#c0c7d1');
+    }
+  } else if (def.kind === 'movingPlatform') {
+    const mx = st.x;
+    const my = st.y;
+    // Subtle rune glow under platform
+    const g = ctx.createRadialGradient(mx + def.w / 2, my + def.h, 4, mx + def.w / 2, my + def.h, def.w * 0.55);
+    g.addColorStop(0, 'rgba(138, 198, 244, 0.32)');
+    g.addColorStop(1, 'rgba(138, 198, 244, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(mx - 12, my, def.w + 24, def.h + 28);
+
+    if (frames[4] && frames[4].w > 4) {
+      ctx.drawImage(frames[4].canvas, mx - 4, my - 4, def.w + 8, def.h + 12);
+    } else {
+      px(ctx, mx, my, def.w, def.h, '#2e3a4a');
+      px(ctx, mx + 6, my + 2, def.w - 12, 3, '#a4d2f4');
+    }
+  } else if (def.kind === 'crumbleBridge') {
+    const bx = st.x + st.shakeOffset;
+    const by = st.y;
+    if (frames[5] && frames[5].w > 4) {
+      ctx.drawImage(frames[5].canvas, bx, by - 2, def.w, def.h + 6);
+    } else {
+      px(ctx, bx, by, def.w, def.h, '#4a382c');
+      px(ctx, bx + 4, by + 2, def.w - 8, 3, '#6e5645');
+    }
+    if (st.warning && !st.fallen) {
+      ctx.strokeStyle = 'rgba(235, 190, 120, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(bx, by, def.w, def.h);
+    }
   }
 
   ctx.restore();

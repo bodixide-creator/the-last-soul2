@@ -173,9 +173,41 @@ input[type="range"].soul-slider::-moz-range-thumb {
   animation: cutsceneFloatUp 5s ease-in-out infinite;
 }
 
+@keyframes letterboxTopIn {
+  from {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes letterboxBottomIn {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-letterbox-top {
+  animation: letterboxTopIn 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-letterbox-bottom {
+  animation: letterboxBottomIn 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-subtle-in,
   .animate-caret,
+  .animate-letterbox-top,
+  .animate-letterbox-bottom,
   .cutscene-ken-burns,
   .cutscene-rain-drop,
   .cutscene-dust-mote,

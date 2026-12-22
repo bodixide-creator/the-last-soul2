@@ -491,33 +491,99 @@ export const GameHud: React.FC<GameHudProps> = ({
           </div>
         )}
 
-        {/* Dialogue Box */}
-        {hud.dialogue && subtitles && hud.mode === 'dialogue' && (
-          <button
-            type="button"
-            onClick={onAdvanceDialogue}
-            className="pointer-events-auto w-full max-w-2xl text-start px-6 py-4 border border-[#d6cfc2]/24 cursor-pointer animate-subtle-in"
-            style={{ backgroundColor: 'rgba(7, 9, 13, 0.9)' }}
-          >
-            <div className="flex items-center justify-between mb-1.5">
+        {/* Crafted Ornate In-Game Dialogue Box */}
+        {hud.dialogue && subtitles && hud.mode === 'dialogue' && (() => {
+          const accent = speakerColor(hud.dialogue.speaker);
+          const pack = getSpritePack();
+          const dPortrait =
+            hud.dialogue.speaker === 'mother'
+              ? pack.motherPortraitUrl
+              : hud.dialogue.speaker === 'love'
+              ? pack.lovePortraitUrl
+              : hud.dialogue.speaker === 'hero'
+              ? heroPortraitUrl
+              : undefined;
+          return (
+            <button
+              type="button"
+              onClick={onAdvanceDialogue}
+              className="relative pointer-events-auto w-full max-w-3xl text-start px-5 py-4 md:px-6 md:py-5 border cursor-pointer animate-subtle-in flex items-end gap-4"
+              style={{
+                background:
+                  'linear-gradient(180deg, rgba(11, 14, 21, 0.92) 0%, rgba(6, 8, 13, 0.97) 100%)',
+                borderColor: `${accent}58`,
+                boxShadow: '0 10px 32px rgba(0,0,0,0.68)',
+              }}
+            >
+              {/* Ornate corner brackets */}
               <span
-                className="font-display-auto text-xs md:text-sm tracking-[0.16em]"
-                style={{ color: speakerColor(hud.dialogue.speaker) }}
-              >
-                {ui.speakers[hud.dialogue.speaker]}
-              </span>
-              <span className="text-[10px] text-[#8d8a84] tracking-wide">
-                {ui.skipHint}
-              </span>
-            </div>
-            <p className="text-base md:text-lg leading-relaxed text-[#ece7dc] min-h-[1.75em]">
-              {hud.dialogue.visibleText}
-              {!hud.dialogue.complete && (
-                <span className="inline-block w-1.5 h-4 bg-[#dcd6c8] align-middle ms-1 animate-caret" />
+                className="absolute top-0 start-0 w-3 h-3 border-t-2 border-s-2 pointer-events-none"
+                style={{ borderColor: accent }}
+              />
+              <span
+                className="absolute top-0 end-0 w-3 h-3 border-t-2 border-e-2 pointer-events-none"
+                style={{ borderColor: accent }}
+              />
+              <span
+                className="absolute bottom-0 start-0 w-3 h-3 border-b-2 border-s-2 pointer-events-none"
+                style={{ borderColor: accent }}
+              />
+              <span
+                className="absolute bottom-0 end-0 w-3 h-3 border-b-2 border-e-2 pointer-events-none"
+                style={{ borderColor: accent }}
+              />
+
+              {dPortrait && (
+                <div
+                  className="hidden sm:flex shrink-0 w-16 h-16 md:w-20 md:h-20 items-end justify-center overflow-hidden border"
+                  style={{
+                    borderColor: `${accent}66`,
+                    background:
+                      'radial-gradient(circle at center, rgba(255,255,255,0.08) 0%, rgba(6,8,12,0.92) 100%)',
+                  }}
+                >
+                  <img
+                    src={dPortrait}
+                    alt=""
+                    className="w-full h-full object-contain game-canvas-pixel"
+                    style={{ transform: isRtl ? 'scaleX(-1)' : undefined }}
+                  />
+                </div>
               )}
-            </p>
-          </button>
-        )}
+
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-3 mb-1.5">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    {ui.speakers[hud.dialogue.speaker] && (
+                      <span
+                        className="font-display-auto text-xs md:text-sm font-semibold tracking-[0.14em] shrink-0"
+                        style={{ color: accent }}
+                      >
+                        {ui.speakers[hud.dialogue.speaker]}
+                      </span>
+                    )}
+                    <span
+                      className="flex-1 h-px opacity-30"
+                      style={{ backgroundColor: accent }}
+                    />
+                  </div>
+                  <span className="text-[10px] text-[#a59f94] tracking-wide shrink-0">
+                    {ui.skipHint}
+                  </span>
+                </div>
+                <p className="text-base md:text-lg leading-relaxed text-[#f5efe2] min-h-[1.8em]">
+                  {hud.dialogue.visibleText}
+                  {!hud.dialogue.complete && (
+                    <span
+                      className="inline-block w-1.5 h-4 align-middle ms-1 animate-caret"
+                      style={{ backgroundColor: accent }}
+                    />
+                  )}
+                </p>
+              </div>
+            </button>
+          );
+        })()}
       </div>
     </div>
   );

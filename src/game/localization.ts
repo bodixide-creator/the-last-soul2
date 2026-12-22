@@ -506,54 +506,54 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
 export const DIALOGUES: Record<string, DialogueLine[]> = {
   prologue_mother: [
     { speaker: 'mother', mood: 'gentle', en: 'You finally woke up.', ar: 'أخيرًا استيقظت.' },
-    { speaker: 'hero', mood: 'neutral', en: 'Where am I? I cannot even remember my own name.', ar: 'أين أنا؟ لا أستطيع حتى أن أتذكر اسمي.' },
-    { speaker: 'mother', mood: 'sad', en: 'I know. Grief hid everything from you since the night at 10:15.', ar: 'أعلم ذلك. أخفى الحزن كل شيء عنك منذ ليلة العاشرة والربع.' },
-    { speaker: 'hero', mood: 'neutral', en: 'Who are you to me? Your voice feels strangely safe.', ar: 'من تكونين؟ صوتك يبعث في نفسي طمأنينة غريبة.' },
-    { speaker: 'mother', mood: 'gentle', en: 'I am your mother. Follow the light outside and you will remember.', ar: 'أنا أمك. اتبع الضوء في الخارج وستتذكر كل شيء.' },
+    { speaker: 'hero', mood: 'neutral', en: 'Where am I? I do not even remember my own name.', ar: 'أين أنا؟ لا أستطيع حتى أن أتذكر اسمي.' },
+    { speaker: 'mother', mood: 'sad', en: 'Grief locked your memory away after the night of 10:15.', ar: 'أخفى الحزن ذاكرتك منذ ليلة الساعة العاشرة والربع.' },
+    { speaker: 'hero', mood: 'neutral', en: 'Who are you to me?', ar: 'من تكونين لي؟' },
+    { speaker: 'mother', mood: 'gentle', en: 'I am your mother. Follow the light outside and gather what remains.', ar: 'أنا أمك. اخرج واتبع الضوء لتستعيد الحقيقة.' },
   ],
   inspect_bed: [
     { speaker: 'hero', mood: 'neutral', en: 'Unmade for weeks. A phone charger lies tangled in the blanket.', ar: 'سرير لم يُرتب منذ أسابيع، وشاحن هاتف ملتف بين الأغطية.' },
   ],
   inspect_nightstand: [
-    { speaker: 'hero', mood: 'neutral', en: 'An empty mug, cold coffee marks, and three silent alarms.', ar: 'كوب فارغ، وأثر قهوة باردة، وثلاثة منبهات صامتة.' },
+    { speaker: 'hero', mood: 'neutral', en: 'An empty teacup, cold coffee rings, and three silent alarms.', ar: 'كوب شاي فارغ، وأثر قهوة باردة، وثلاثة منبهات صامتة.' },
   ],
   inspect_bookshelf: [
-    { speaker: 'hero', mood: 'neutral', en: 'Old notebooks full of plans left unfinished by someone I barely know.', ar: 'دفاتر قديمة مليئة بخطط لم تكتمل، كأنها تخص شخصًا لا أعرفه.' },
+    { speaker: 'hero', mood: 'neutral', en: 'Work ledgers and late-shift schedules… the handwriting is mine.', ar: 'دفاتر عمل وجداول سهر… الخط فيها يشبه خطي.' },
   ],
   inspect_clock: [
-    { speaker: 'hero', mood: 'whisper', en: 'Stopped at 10:15. Looking at it makes my chest tighten.', ar: 'متوقفة عند 10:15. مجرد النظر إليها يثقل صدري.' },
+    { speaker: 'hero', mood: 'whisper', en: 'Stopped at 10:15. Looking at it makes my chest tighten.', ar: 'متوقفة عند الساعة 10:15. النظر إليها يضغط على صدري.' },
   ],
   inspect_photos: [
-    { speaker: 'hero', mood: 'sad', en: 'Three faded photos. Their smiles look familiar, yet I cannot name them.', ar: 'ثلاث صور باهتة. ابتساماتهم مألوفة، لكنني لا أتذكر أسماءهم.' },
+    { speaker: 'hero', mood: 'sad', en: 'Three faded photos. Two women smiling beside a man I cannot name.', ar: 'ثلاث صور باهتة. امرأتان تبتسمان بجانب رجل لا أتذكر اسمه.' },
   ],
   inspect_portrait: [
-    { speaker: 'hero', mood: 'gentle', en: 'A gentle woman with tired eyes. Somehow I feel she knew me well.', ar: 'امرأة هادئة بعينين متعبتين. أشعر بأنها كانت تعرفني جيدًا.' },
+    { speaker: 'hero', mood: 'gentle', en: 'A calm woman with tired eyes. The woman who just spoke to me.', ar: 'امرأة هادئة بعينين متعبتين. إنها نفس المرأة التي حدثتني الآن.' },
   ],
   inspect_window: [
-    { speaker: 'hero', mood: 'neutral', en: 'Rain on the glass. Outside, the city lights keep moving on.', ar: 'المطر على الزجاج. في الخارج، تمضي أنوار المدينة كأن شيئًا لم يتوقف.' },
+    { speaker: 'hero', mood: 'neutral', en: 'Rain on the glass. Beyond it, the city keeps moving on.', ar: 'المطر على الزجاج، وخارجه تمضي المدينة كأن شيئًا لم يتوقف.' },
   ],
   inspect_station_clock: [
-    { speaker: 'hero', mood: 'whisper', en: '10:15 again. I swore I would catch the next train back home.', ar: '10:15 مجددًا. أقسمت حينها أنني سألحق بالقطار التالي وأعود.' },
+    { speaker: 'hero', mood: 'whisper', en: '10:15 again. The exact minute my phone lit up that night.', ar: '10:15 مجددًا. الدقيقة التي أضاء فيها هاتفي تلك الليلة.' },
   ],
   mother_city: [
-    { speaker: 'mother', mood: 'sad', en: 'After your father died, you worked nonstop trying to protect us.', ar: 'بعد رحيل والدك، عملت بلا توقف محاولًا حمايتنا.' },
-    { speaker: 'hero', mood: 'neutral', en: 'Is that who I was? Someone afraid of dropping the weight?', ar: 'هل هذا ما كنت عليه؟ شخصًا يخاف أن يعجز عن حمل المسؤولية؟' },
-    { speaker: 'mother', mood: 'gentle', en: 'You were young and cared deeply. Stop blaming yourself for being tired.', ar: 'كنت شابًا محبًا وتحمل الكثير. توقف عن لوم نفسك لأنك تعبت.' },
+    { speaker: 'mother', mood: 'sad', en: 'Look at the ledgers. After your father passed, you worked every night.', ar: 'انظر إلى السجلات. بعد وفاة والدك، عملت كل ليلة لتعيل البيت.' },
+    { speaker: 'hero', mood: 'neutral', en: 'So I hid from losing anyone else by working harder?', ar: 'إذن كنت أعمل بلا توقف لأني أخاف فقدانكم؟' },
+    { speaker: 'mother', mood: 'gentle', en: 'Yes. You carried too much alone. The station holds the next piece.', ar: 'نعم. حملت فوق طاقتك وحدك. المحطة تحمل القطعة التالية.' },
   ],
   love_station: [
-    { speaker: 'love', mood: 'sad', en: 'You saw my message at 10:15 and said you would call soon.', ar: 'رأيت رسالتي عند العاشرة والربع وقلت إنك ستتصل قريبًا.' },
-    { speaker: 'hero', mood: 'sad', en: 'I remember now. I meant to call as soon as I closed my laptop.', ar: 'أتذكر الآن. كنت أنوي الاتصال فور إغلاق الحاسوب.' },
-    { speaker: 'love', mood: 'gentle', en: 'I know you did. Do not let one night erase everything we shared.', ar: 'أعلم ذلك. لا تدع ليلة واحدة تمحو كل ما كان بيننا.' },
+    { speaker: 'love', mood: 'sad', en: 'That draft message you deleted said: "I am tired, can we talk?"', ar: 'الرسالة التي مسحتها كانت: «أنا متعب، هل يمكننا التحدث؟».' },
+    { speaker: 'hero', mood: 'sad', en: 'I feared sounding weak if I asked you for help.', ar: 'خفت أن أبدو ضعيفًا إن طلبت منكِ المساعدة.' },
+    { speaker: 'love', mood: 'gentle', en: 'I wanted to share your load, never judge it.', ar: 'أردت أن أشاركك تعبك، لا أن أحاسبك عليه.' },
   ],
   love_valley: [
-    { speaker: 'love', mood: 'sad', en: 'You kept staring at other people’s wins and shrinking yourself.', ar: 'كنت تقارن نفسك بنجاح الآخرين وتقلل من قيمتك.' },
-    { speaker: 'hero', mood: 'sad', en: 'I only wanted to feel worthy enough for you.', ar: 'كنت أريد فقط أن أشعر بأنني أستحقك.' },
-    { speaker: 'love', mood: 'gentle', en: 'I never wanted a flawless version of you. I wanted the real you.', ar: 'لم أرد نسخة مثالية منك يومًا، بل أردتك أنت كما أنت.' },
+    { speaker: 'love', mood: 'sad', en: 'You cut yourself out of our photograph in this valley.', ar: 'في هذا الوادي قصصت نفسك من صورتنا المشتركة.' },
+    { speaker: 'hero', mood: 'sad', en: 'Because everyone else seemed further ahead than me.', ar: 'لأن الجميع بدا لي أنجح وأكثر اكتمالًا مني.' },
+    { speaker: 'love', mood: 'gentle', en: 'I loved who you truly were, never an imaginary rival.', ar: 'أحببتك أنت كما أنت، لا صورة وهمية لغيرك.' },
   ],
   rooftop_moment: [
-    { speaker: 'mother', mood: 'gentle', en: 'Look at the sky. The city is waking up softly.', ar: 'انظر إلى السماء. المدينة تستيقظ بهدوء.' },
-    { speaker: 'hero', mood: 'gentle', en: 'I used to dread mornings. Everything felt too loud.', ar: 'كنت أخشى الصباح دائمًا. كان كل شيء يبدو صاخبًا.' },
-    { speaker: 'mother', mood: 'gentle', en: 'Take it one hour at a time. No one expects you to heal overnight.', ar: 'خذ الأمر ساعةً بعد ساعة. لا أحد يطلب منك أن تتعافى في يوم واحد.' },
+    { speaker: 'mother', mood: 'gentle', en: 'Breathe, Karim. Nothing chases you up here.', ar: 'تنفس يا كريم. لا شيء يطاردك هنا.' },
+    { speaker: 'hero', mood: 'gentle', en: 'Hearing my own name finally feels quiet and real.', ar: 'سماع اسمي أخيرًا يبدو هادئًا وحقيقيًا.' },
+    { speaker: 'mother', mood: 'gentle', en: 'Step forward together when you are ready for the last door.', ar: 'تقدم نحو الباب الأخير حين تشعر أنك مستعد.' },
   ],
   pickup_mirror_shard: [
     { speaker: 'narrator', mood: 'gentle', en: 'MIRROR SHARD — Fast strikes that shatter shields and restore extra Soul.', ar: 'شظية المرآة — ضربات سريعة تكسر الدروع وتعيد طاقة الروح.' },
@@ -565,97 +565,97 @@ export const DIALOGUES: Record<string, DialogueLine[]> = {
     { speaker: 'narrator', mood: 'gentle', en: 'LANTERN SCYTHE — Wide sweeping arc that restores +3 Vitality per hit.', ar: 'منجل الفانوس — مدى واسع يعيد +3 صحة مع كل إصابة.' },
   ],
   mother_valley: [
-    { speaker: 'mother', mood: 'gentle', en: 'You apologized even when you were exhausted and I asked you to rest.', ar: 'كنت تعتذر عن تعبك حتى حين أطلب منك أن ترتاح.' },
-    { speaker: 'hero', mood: 'sad', en: 'I feared that if I stopped moving, I would remember the road.', ar: 'كنت أخشى إن توقفت قليلًا أن أتذكر ما حدث على الطريق.' },
-    { speaker: 'mother', mood: 'gentle', en: 'Walk slowly now. No one is rushing you anymore.', ar: 'سر بهدوء الآن. لم يعد أحد يستعجلك.' },
+    { speaker: 'mother', mood: 'gentle', en: 'You apologized even when I begged you to sleep.', ar: 'كنت تعتذر حتى حين كنت أرجوك أن تنام.' },
+    { speaker: 'hero', mood: 'sad', en: 'I was terrified of slowing down and remembering.', ar: 'كنت أخشى إن هدأت أن أعود لتذكر ما حدث.' },
+    { speaker: 'mother', mood: 'gentle', en: 'Now you are ready to walk gently.', ar: 'أصبحت الآن مستعدًا لتسير بهدوء.' },
   ],
   mother_fortress: [
-    { speaker: 'hero', mood: 'sad', en: 'Mom... did I leave you waiting that night?', ar: 'أمي… هل تركتك تنتظرين تلك الليلة؟' },
-    { speaker: 'mother', mood: 'gentle', en: 'The storm hid the road before you reached the turn.', ar: 'أخفت العاصفة الطريق قبل أن تصل إلى المنعطف.' },
-    { speaker: 'mother', mood: 'sad', en: 'Stop blaming yourself for surviving it.', ar: 'توقف عن لوم نفسك لأنك نجوت.' },
+    { speaker: 'hero', mood: 'sad', en: 'Why does the fire here hurt so much to look at?', ar: 'لماذا يؤلمني النظر إلى النار هنا إلى هذا الحد؟' },
+    { speaker: 'mother', mood: 'gentle', en: 'Because anger is the last wall before the truth of the road.', ar: 'لأن الغضب هو الجدار الأخير قبل حقيقة الطريق.' },
+    { speaker: 'mother', mood: 'sad', en: 'Cross the bridge ahead, and I will tell you everything.', ar: 'اعبر الجسر القادم، وسأخبرك بكل شيء.' },
   ],
   love_woods: [
-    { speaker: 'love', mood: 'sad', en: 'You promised to return before ten-fifteen.', ar: 'وعدتني أن تعود قبل العاشرة والربع.' },
-    { speaker: 'hero', mood: 'neutral', en: 'I do not know your name yet... why does your voice feel familiar?', ar: 'لا أعرف اسمك بعد… لماذا يبدو صوتك مألوفًا إلى هذا الحد؟' },
-    { speaker: 'love', mood: 'gentle', en: 'Because you loved me before the silence erased your memory.', ar: 'لأنك أحببتني قبل أن يمحو الصمت ذاكرتك.' },
+    { speaker: 'love', mood: 'sad', en: 'Follow the lantern through the fog. Do not look away from the mirrors.', ar: 'اتبع الفانوس عبر الضباب، ولا تهرب من المرايا.' },
+    { speaker: 'hero', mood: 'neutral', en: 'Wait… who are you to me?', ar: 'انتظري… من تكونين لي؟' },
+    { speaker: 'love', mood: 'gentle', en: 'Someone who loved you before the silence. You will remember soon.', ar: 'إنسانة أحبتك قبل الصمت. ستتذكر قريبًا.' },
   ],
   love_swamp: [
-    { speaker: 'hero', mood: 'sad', en: 'After the hospital, I stopped opening the curtains for months.', ar: 'بعد المستشفى، لم أفتح الستائر لشهور طويلة.' },
-    { speaker: 'love', mood: 'gentle', en: 'I know. My old voicemails were still saved on your phone.', ar: 'أعلم ذلك. رسائلي الصوتية القديمة ما زالت محفوظة في هاتفك.' },
-    { speaker: 'love', mood: 'sad', en: 'Exhaustion makes everything feel empty, not unloved.', ar: 'التعب يجعل كل شيء بلا لون، لكنه لا يلغي المحبة.' },
+    { speaker: 'hero', mood: 'sad', en: 'After that morning, I stopped leaving my room.', ar: 'بعد ذلك الصباح، توقفت عن مغادرة غرفتي.' },
+    { speaker: 'love', mood: 'gentle', en: 'My voicemails are still saved on your phone. You never deleted them.', ar: 'رسائلي الصوتية ما زالت محفوظة في هاتفك؛ لم تحذفها يومًا.' },
+    { speaker: 'love', mood: 'sad', en: 'Grief drained your energy, yet it never ended your love.', ar: 'استنزف الحزن طاقتك، لكنه لم يُنهِ محبتك.' },
   ],
   love_void: [
-    { speaker: 'hero', mood: 'sad', en: 'I remember who I am now. And I remember the rain on the windshield.', ar: 'أتذكر من أكون الآن، وأتذكر المطر فوق زجاج السيارة.' },
-    { speaker: 'love', mood: 'gentle', en: 'I know how hard you tried.', ar: 'أعلم كم حاولت.' },
-    { speaker: 'love', mood: 'smile', en: 'You do not have to stay in the dark to prove you miss me.', ar: 'لست مضطرًا للبقاء في الظلام لتثبت أنك تشتاق إليّ.' },
+    { speaker: 'hero', mood: 'sad', en: 'I know who I am now, and I know it was an accident.', ar: 'أعرف من أكون الآن، وأعرف أن ما حدث كان حادثًا.' },
+    { speaker: 'love', mood: 'gentle', en: 'Then stop locking yourself in yesterday.', ar: 'إذن، توقف عن حبس نفسك في الأمس.' },
+    { speaker: 'love', mood: 'smile', en: 'Open the white door and take your life back.', ar: 'افتح الباب الأبيض واستعد حياتك.' },
   ],
   boss_denial_pre: [
-    { speaker: 'denial', mood: 'angry', en: 'Turn back. Leaving that room means remembering who you lost.', ar: 'ارجع. مغادرة تلك الغرفة تعني أن تتذكر من فقدت.' },
-    { speaker: 'hero', mood: 'neutral', en: 'Forgetting them does not keep them here.', ar: 'نسيانهم لن يعيدهم إليّ.' },
+    { speaker: 'denial', mood: 'angry', en: 'Turn back! Beyond this clearing lies the truth of 10:15.', ar: 'ارجع! خلف هذه الغابة تكمن حقيقة الساعة 10:15.' },
+    { speaker: 'hero', mood: 'neutral', en: 'I would rather remember than stay lost.', ar: 'أفضل أن أتذكر على أن أبقى تائهًا.' },
   ],
   boss_denial_mid: [
-    { speaker: 'denial', mood: 'angry', en: 'Stop breaking the glass!', ar: 'توقف عن تحطيم الزجاج!' },
+    { speaker: 'denial', mood: 'angry', en: 'Stop breaking the mirrors!', ar: 'توقف عن تحطيم المرايا!' },
   ],
   boss_denial_post: [
-    { speaker: 'denial', mood: 'sad', en: 'I only hid the clock so you could sleep one more hour.', ar: 'لم أخفِ الساعة إلا لتنام ساعة واحدة إضافية.' },
+    { speaker: 'denial', mood: 'sad', en: 'I hid her face only so you would not wake up crying.', ar: 'أخفيت وجهها فقط حتى لا تستيقظ باكيًا.' },
   ],
   boss_greed_pre: [
-    { speaker: 'greed', mood: 'neutral', en: 'Hold on to every bill, every promise, every regret.', ar: 'تمسّك بكل فاتورة، وكل وعد، وكل ندم.' },
-    { speaker: 'hero', mood: 'neutral', en: 'None of it protected the people I loved.', ar: 'لم يحمِ أي شيء من ذلك من أحببتهم.' },
+    { speaker: 'greed', mood: 'neutral', en: 'Hoard every hour, every bill, every fear!', ar: 'تمسك بكل ساعة، وكل فاتورة، وكل خوف!' },
+    { speaker: 'hero', mood: 'neutral', en: 'Working harder never protected them.', ar: 'العمل أكثر لم يحمهما يومًا.' },
   ],
   boss_greed_mid: [
-    { speaker: 'greed', mood: 'angry', en: 'Leave my vaults shut!', ar: 'اترك خزائني مغلقة!' },
+    { speaker: 'greed', mood: 'angry', en: 'Keep my vaults shut!', ar: 'أبقِ خزائني مغلقة!' },
   ],
   boss_greed_post: [
-    { speaker: 'greed', mood: 'sad', en: 'Holding tighter never stopped the loss.', ar: 'التمسّك أكثر لم يمنع الخسارة يومًا.' },
+    { speaker: 'greed', mood: 'sad', en: 'Clenching your fists only tired you out.', ar: 'التمسك الشديد لم يفعل سوى استنزافك.' },
   ],
   boss_envy_pre: [
-    { speaker: 'envy', mood: 'neutral', en: 'Everyone else looked happier behind their lit windows.', ar: 'بدا الجميع أسعد خلف نوافذهم المضيئة.' },
-    { speaker: 'hero', mood: 'neutral', en: 'I wasted too many nights wishing I were someone else.', ar: 'أضعت ليالي كثيرة وأنا أتمنى أن أكون شخصًا آخر.' },
+    { speaker: 'envy', mood: 'neutral', en: 'Everyone else shone brighter than you.', ar: 'الجميع بدا ألمع وأنجح منك.' },
+    { speaker: 'hero', mood: 'neutral', en: 'She never asked me to be someone else.', ar: 'لم تطلب مني يومًا أن أكون شخصًا آخر.' },
   ],
   boss_envy_mid: [
-    { speaker: 'envy', mood: 'angry', en: 'Stop staring at the mask!', ar: 'توقف عن التحديق في القناع!' },
+    { speaker: 'envy', mood: 'angry', en: 'Stop stripping the mask!', ar: 'توقف عن نزع القناع!' },
   ],
   boss_envy_post: [
-    { speaker: 'envy', mood: 'sad', en: 'She never asked for a different man.', ar: 'هي لم تطلب رجلًا آخر يومًا.' },
+    { speaker: 'envy', mood: 'sad', en: 'You were always enough for her.', ar: 'كنت كافيًا لها دائمًا.' },
   ],
   boss_apathy_pre: [
-    { speaker: 'apathy', mood: 'whisper', en: 'Close the door. Mute your phone. Feeling nothing is easier.', ar: 'أغلق الباب وأصمت هاتفك. أليس أسهل ألا تشعر بشيء؟' },
-    { speaker: 'hero', mood: 'sad', en: 'Maybe. Yet I am tired of disappearing from my own life.', ar: 'ربما، لكنني سئمت الاختفاء من حياتي.' },
+    { speaker: 'apathy', mood: 'whisper', en: 'Close the curtains. Silence hurts less than feeling.', ar: 'أغلق الستائر. الصمت أقل ألمًا من الشعور.' },
+    { speaker: 'hero', mood: 'sad', en: 'I am done vanishing from my own life.', ar: 'انتهيت من الاختفاء من حياتي.' },
   ],
   boss_apathy_mid: [
-    { speaker: 'apathy', mood: 'neutral', en: 'Sink back in. No one noticed.', ar: 'عد إلى العزلة. لم يلاحظ أحد غيابك.' },
+    { speaker: 'apathy', mood: 'neutral', en: 'Sink back. Nobody waits for you.', ar: 'عد إلى العزلة. لا أحد ينتظرك.' },
   ],
   boss_apathy_post: [
-    { speaker: 'apathy', mood: 'sad', en: 'Running out of strength does not mean you are broken forever.', ar: 'نفاد طاقتك لا يعني أنك مكسور إلى الأبد.' },
+    { speaker: 'apathy', mood: 'sad', en: 'Exhaustion ends when morning begins.', ar: 'ينتهي الإرهاق حين يبدأ الصباح.' },
   ],
   boss_wrath_pre: [
-    { speaker: 'wrath', mood: 'angry', en: 'Be angry at the work, the road, and yourself!', ar: 'اغضب من العمل، ومن الطريق، ومن نفسك!' },
-    { speaker: 'hero', mood: 'sad', en: 'Anger only kept me trapped in the same night.', ar: 'الغضب أبقاني حبيس الليلة نفسها.' },
+    { speaker: 'wrath', mood: 'angry', en: 'Burn it all! Blame the road and yourself!', ar: 'أحرق كل شيء! لم الطريق ونفسك!' },
+    { speaker: 'hero', mood: 'sad', en: 'The storm was no one’s fault. Let it go.', ar: 'لم تكن العاصفة ذنب أحد. دعها تمضي.' },
   ],
   boss_wrath_mid: [
-    { speaker: 'wrath', mood: 'angry', en: 'Burn it all down!', ar: 'أحرق كل شيء!' },
+    { speaker: 'wrath', mood: 'angry', en: 'Stay trapped in that night!', ar: 'ابقَ حبيس تلك الليلة!' },
   ],
   boss_wrath_post: [
-    { speaker: 'wrath', mood: 'sad', en: 'I shouted only so you would not admit how much you missed them.', ar: 'كنت أصرخ فقط حتى لا تعترف بشدة اشتياقك لهما.' },
+    { speaker: 'wrath', mood: 'sad', en: 'I raged only so you would not admit the loss.', ar: 'كنت أصرخ فقط كي لا تعترف بحجم الفقد.' },
   ],
   boss_despair_pre: [
-    { speaker: 'despair', mood: 'neutral', en: 'Step through that door and face an ordinary tomorrow without them.', ar: 'اعبر ذلك الباب وواجه غدًا عاديًا بدونهما.' },
-    { speaker: 'hero', mood: 'sad', en: 'I am afraid… yet I am still stepping forward.', ar: 'أنا خائف… لكنني سأخطو إلى الأمام.' },
+    { speaker: 'despair', mood: 'neutral', en: 'Step outside, Karim, and face an ordinary morning without them.', ar: 'اخرج يا كريم، وواجه صباحًا عاديًا بدونهما.' },
+    { speaker: 'hero', mood: 'sad', en: 'I am scared… yet I am walking through anyway.', ar: 'أنا خائف… لكنني سأعبر على أي حال.' },
   ],
   boss_despair_mid: [
-    { speaker: 'despair', mood: 'angry', en: 'You will collapse once the silence returns!', ar: 'ستنهار فور عودة الصمت!' },
+    { speaker: 'despair', mood: 'angry', en: 'You will break in the quiet!', ar: 'ستنهار حين يعم الصمت!' },
   ],
   boss_despair_post: [
     { speaker: 'despair', mood: 'gentle', en: 'Then let it be a gentle morning.', ar: 'إذن، فليكن صباحًا هادئًا.' },
   ],
   ending_room: [
-    { speaker: 'mother', mood: 'gentle', en: 'You found your way back through the hardest night.', ar: 'لقد عدت أخيرًا بعد أصعب ليلة.' },
-    { speaker: 'love', mood: 'smile', en: 'Promise to answer your friends today. Do not shut yourself away again.', ar: 'عدني أن ترد على أصدقائك اليوم، وألا تغلق على نفسك مجددًا.' },
-    { speaker: 'hero', mood: 'sad', en: 'It still hurts. I miss both of you.', ar: 'ما زال الأمر يؤلمني. أفتقدكما كثيرًا.' },
-    { speaker: 'mother', mood: 'gentle', en: 'Missing us means our love lasted. Now go live your life.', ar: 'اشتياقك إلينا يعني أن محبتنا باقية. اذهب الآن وعش حياتك.' },
+    { speaker: 'mother', mood: 'gentle', en: 'You remembered who you are, Karim.', ar: 'لقد تذكرت من تكون يا كريم.' },
+    { speaker: 'love', mood: 'smile', en: 'Reply to your friends today. Let people sit beside you.', ar: 'أجب أصدقاءك اليوم، واسمح لهم بالبقاء بجانبك.' },
+    { speaker: 'hero', mood: 'sad', en: 'I still miss both of you so much.', ar: 'ما زلت أفتقدكما كثيرًا.' },
+    { speaker: 'mother', mood: 'gentle', en: 'That means our love lives on. Walk toward the dawn.', ar: 'هذا يعني أن محبتنا باقية. سر الآن نحو الفجر.' },
   ],
   ending_parting: [
-    { speaker: 'love', mood: 'gentle', en: 'Reply to the messages when you wake up. Okay?', ar: 'أجب الرسائل حين تستيقظ، حسنًا؟' },
+    { speaker: 'love', mood: 'gentle', en: 'Take care of yourself, Karim. Goodbye.', ar: 'اعتنِ بنفسك يا كريم. وداعًا.' },
   ],
 };

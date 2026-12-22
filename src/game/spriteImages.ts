@@ -7,10 +7,13 @@ export interface ExtractedFrame {
 
 export interface SpriteSheetPack {
   ready: boolean;
+  heroReady: boolean;
   /** 8 core frames: 0=idle,1=walkA,2=walkB,3=run,4=jump,5=fall,6=dash,7=attack */
   hero: ExtractedFrame[];
   /** 8 extra frames: 0=crouch,1=doubleJumpSlash,2=heavyWindup,3=heavySlam,4=hurt,5=kneelInteract,6=soulPulseLantern,7=death */
   heroExtra: ExtractedFrame[];
+  /** 4 interaction frames: 0=pullLever,1=reachMemory,2=kindleBrazier,3=lookUpResolve */
+  heroInteract: ExtractedFrame[];
   /** 4 dedicated smooth walk frames */
   heroWalk: ExtractedFrame[];
   /** 4 dedicated dynamic sprint/run frames */
@@ -19,35 +22,49 @@ export interface SpriteSheetPack {
   weaponIcons: ExtractedFrame[];
   /** Cached PNG data URLs for React HUD weapon slots */
   weaponIconUrls: Partial<Record<'ashen_blade' | 'mirror_shard' | 'bell_hammer' | 'lantern_scythe', string>>;
-  /** Cached transparent PNG bust portrait of the hero facing right (classic retro HUD) */
+  /** Cached transparent PNG bust portrait of the hero facing right */
   heroPortraitUrl?: string;
+  /** Cached transparent PNG bust portraits for live dialogue box */
+  motherPortraitUrl?: string;
+  lovePortraitUrl?: string;
   /** 8 looping animated fire flame frames */
   fireFrames: ExtractedFrame[];
-  /** 8 enemy attack VFX frames:
-   * 0=ghostClaws, 1=crimsonSlash, 2=ironCleave, 3=crimsonBurst,
-   * 4=toxicSpit, 5=purpleOrb, 6=mirrorShards, 7=earthEmberBlast */
+  /** 8 enemy attack VFX frames */
   enemyVfx: ExtractedFrame[];
-  /** 8 hero weapon slash & hit VFX frames:
-   * 0=steelHorizontal, 1=blueUppercut, 2=goldHeavyArc, 3=mirrorShatterBurst,
-   * 4=bellShockwave, 5=scytheReap, 6=steelCrossSpark, 7=blazingOverheadSlam */
+  /** 8 hero weapon slash & hit VFX frames */
   slashVfx: ExtractedFrame[];
   /** 4 frames: 0=motherIdle,1=motherReach,2=loveIdle,3=loveSit */
   ghosts: ExtractedFrame[];
+  /** 4 extended mother frames: 0=walkA,1=walkB,2=comfort,3=waveGoodbye */
+  motherExt: ExtractedFrame[];
+  /** 4 extended beloved frames: 0=walkA,1=walkB,2=reachOut,3=heartSmile */
+  loveExt: ExtractedFrame[];
+  /** 8 world obstacle & trap frames:
+   * 0=pendulumBlade,1=spikesRetracted,2=spikesExtended,3=crusherBlock,
+   * 4=floatingRunePlatform,5=crackedBridgePlank,6=memoryLocketRelic,7=crystalEchoShard */
+  worldObstacles: ExtractedFrame[];
+  /** 8 animated story collectible frames (2 rows x 4 cols: letter, watch, teacup, photo) */
+  collectiblesFrameA: ExtractedFrame[];
+  collectiblesFrameB: ExtractedFrame[];
   /** Regular enemies (all facing right) */
-  watcher: ExtractedFrame[]; // 4 frames: idle, walk, windup, slash
-  charger: ExtractedFrame[]; // 4+ frames: crouch, trot, windup, charge
-  fleer: ExtractedFrame[]; // 2 frames: idle, dash
-  spitter: ExtractedFrame[]; // 2 frames: idle, cast
-  sentinel: ExtractedFrame[]; // 4 frames: idle, march, windup, cleave
+  watcher: ExtractedFrame[]; // 4 base frames + 2 motion
+  charger: ExtractedFrame[]; // 8 base frames + 2 motion
+  fleer: ExtractedFrame[]; // 2 base + 1 blink
+  spitter: ExtractedFrame[]; // 2 base + 1 charge
+  sentinel: ExtractedFrame[]; // 4 base + 2 motion
+  /** Extra motion frames per enemy kind */
+  enemiesMotion: ExtractedFrame[]; // 8 frames (2x4)
   /** All 6 bosses (all facing right) */
-  denial: ExtractedFrame[]; // 4 frames: idle, glide, barrier, slash
-  greed: ExtractedFrame[]; // 4 frames: idle, march, raise, slam
-  greedAttacks: ExtractedFrame[]; // 4 new frames: overhead, crushSlam, leapLunge, coinSweep
-  envy: ExtractedFrame[]; // 4 frames: idle, step, cast, whipSlash
-  apathy: ExtractedFrame[]; // 4 frames: idle, lumber, roots, cleave
-  apathyAttacks: ExtractedFrame[]; // 8 new frames (2x4): cleaveWindup, rootSweep, sporeConjure, groundErupt, brace, grab, guard, doubleErupt
-  wrath: ExtractedFrame[]; // 6 frames (2x3)
-  despair: ExtractedFrame[]; // 4 frames: idle, glide, slash, summon
+  denial: ExtractedFrame[]; // 4 base frames
+  greed: ExtractedFrame[]; // 4 base frames
+  greedAttacks: ExtractedFrame[]; // 4 attack frames
+  envy: ExtractedFrame[]; // 4 base frames
+  apathy: ExtractedFrame[]; // 4 base frames
+  apathyAttacks: ExtractedFrame[]; // 8 attack frames (2x4)
+  wrath: ExtractedFrame[]; // 6 base frames (2x3)
+  despair: ExtractedFrame[]; // 4 base frames
+  /** 8 extra motion frames for Denial, Envy, Wrath, Despair (2x4) */
+  bossesExtra: ExtractedFrame[];
   /** Cached HTMLImageElement of parchment letter background for canvas pickups */
   letterBgImage?: HTMLImageElement;
 }
@@ -57,20 +74,26 @@ export const LETTER_PARCHMENT_URL = '/src/assets/images/letter_parchment_bg_1797
 export const SPRITE_SHEET_URLS = {
   hero: '/src/assets/images/hero_spritesheet_1797883388360.jpg',
   heroExtra: '/src/assets/images/hero_extra_sheet_1797884285143.jpg',
+  heroInteract: '/src/assets/images/hero_interact_sheet_1797919561273.jpg',
   heroWalkRun: '/src/assets/images/hero_walk_run_sheet_1797885305807.jpg',
   weaponIcons: '/src/assets/images/weapons_icons_sheet_1797885306694.jpg',
   fireTorch: '/src/assets/images/fire_torch_sheet_1797885309508.jpg',
   enemyVfx: '/src/assets/images/enemy_attacks_vfx_sheet_1797885309479.jpg',
   slashVfx: '/src/assets/images/weapon_slashes_vfx_sheet_1797885308483.jpg',
   ghosts: '/src/assets/images/ghost_companions_sheet_1797883388428.jpg',
+  ghostsExt: '/src/assets/images/ghosts_extended_sheet_1797919559589.jpg',
+  worldObstacles: '/src/assets/images/world_obstacles_sheet_1797919560438.jpg',
+  storyCollectibles: '/src/assets/images/story_collectibles_sheet_1797919574882.jpg',
   enemiesOne: '/src/assets/images/enemies_sheet_one_1797884284537.jpg',
   enemiesTwo: '/src/assets/images/enemies_sheet_two_1797884286755.jpg',
+  enemiesMotion: '/src/assets/images/enemies_motion_sheet_1797919560477.jpg',
   denialGreed: '/src/assets/images/bosses_denial_greed_1797884288944.jpg',
   greedAttacks: '/src/assets/images/boss_greed_attacks_sheet_1797913620031.jpg',
   envyApathy: '/src/assets/images/bosses_envy_apathy_1797884287064.jpg',
   apathyAttacks: '/src/assets/images/boss_apathy_attacks_sheet_1797913620765.jpg',
   wrath: '/src/assets/images/boss_wrath_sheet_1797884287539.jpg',
   despair: '/src/assets/images/boss_despair_sheet_1797883388690.jpg',
+  bossesExtra: '/src/assets/images/bosses_extra_motion_sheet_1797919574932.jpg',
   letterBg: LETTER_PARCHMENT_URL,
 } as const;
 
@@ -83,10 +106,25 @@ export function onSpritePackReady(cb: (pack: SpriteSheetPack) => void): () => vo
     cb(cachedPack);
     return () => {};
   }
+  if (cachedPack?.heroReady) {
+    cb(cachedPack);
+  }
   readyListeners.add(cb);
   return () => {
     readyListeners.delete(cb);
   };
+}
+
+function notifyListeners(): void {
+  if (!cachedPack) return;
+  readyListeners.forEach((cb) => cb(cachedPack!));
+  if (cachedPack.ready) {
+    readyListeners.clear();
+  }
+}
+
+function yieldToMain(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 function buildFlashCanvas(src: HTMLCanvasElement, w: number, h: number): HTMLCanvasElement {
@@ -104,10 +142,6 @@ function buildFlashCanvas(src: HTMLCanvasElement, w: number, h: number): HTMLCan
   return fc;
 }
 
-/**
- * Strips pure chroma green pixels and despills green bounce on borders.
- * Optionally suppresses thin internal black grid-divider lines along exact borders.
- */
 function prepareChromaCanvas(
   img: HTMLImageElement,
   stripGridLines = false
@@ -124,13 +158,11 @@ function prepareChromaCanvas(
   const imgData = octx.getImageData(0, 0, srcW, srcH);
   const d = imgData.data;
 
-  // Chroma-key green removal + green edge spill suppression
   for (let i = 0; i < d.length; i += 4) {
     const r = d[i];
     const g = d[i + 1];
     const b = d[i + 2];
-
-    const maxRB = Math.max(r, b);
+    const maxRB = r > b ? r : b;
     const greenExcess = g - maxRB;
 
     if (g > 105 && greenExcess > 44) {
@@ -140,11 +172,10 @@ function prepareChromaCanvas(
       d[i + 3] = Math.round(d[i + 3] * alphaFactor);
       d[i + 1] = Math.min(g, maxRB + 5);
     } else if (greenExcess > 10) {
-      d[i + 1] = Math.round((g + maxRB) * 0.5);
+      d[i + 1] = (g + maxRB) >> 1;
     }
   }
 
-  // Optional removal of straight dark divider lines
   if (stripGridLines) {
     for (let y = 0; y < srcH; y++) {
       let darkCount = 0;
@@ -312,11 +343,49 @@ function sliceSheetByRows(
   return result;
 }
 
-function loadImage(url: string): Promise<HTMLImageElement | null> {
+function cropBustPortrait(base: ExtractedFrame | undefined, cropFrac = 0.54): string | undefined {
+  if (!base || base.w <= 4 || base.h <= 4) return undefined;
+  try {
+    const pc = document.createElement('canvas');
+    pc.width = 96;
+    pc.height = 96;
+    const pctx = pc.getContext('2d');
+    if (!pctx) return undefined;
+    pctx.imageSmoothingEnabled = false;
+    const cropH = Math.round(base.h * cropFrac);
+    const cropW = Math.min(base.w, Math.round(cropH * 1.05));
+    const sx = Math.max(0, Math.round((base.w - cropW) * 0.48));
+    const scale = Math.min(90 / cropW, 90 / cropH);
+    const dw = cropW * scale;
+    const dh = cropH * scale;
+    pctx.drawImage(
+      base.canvas,
+      sx,
+      0,
+      cropW,
+      cropH,
+      Math.round((96 - dw) / 2),
+      Math.round(96 - dh),
+      Math.round(dw),
+      Math.round(dh)
+    );
+    return pc.toDataURL('image/png');
+  } catch {
+    return undefined;
+  }
+}
+
+function loadImage(url: string, highPriority = false): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.referrerPolicy = 'no-referrer';
+    if (highPriority) {
+      img.decoding = 'sync';
+      (img as HTMLImageElement & { fetchPriority?: string }).fetchPriority = 'high';
+    } else {
+      img.decoding = 'async';
+    }
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
     img.src = url;
@@ -327,8 +396,10 @@ export function getSpritePack(): SpriteSheetPack {
   if (!cachedPack) {
     cachedPack = {
       ready: false,
+      heroReady: false,
       hero: [],
       heroExtra: [],
+      heroInteract: [],
       heroWalk: [],
       heroRun: [],
       weaponIcons: [],
@@ -337,11 +408,17 @@ export function getSpritePack(): SpriteSheetPack {
       enemyVfx: [],
       slashVfx: [],
       ghosts: [],
+      motherExt: [],
+      loveExt: [],
+      worldObstacles: [],
+      collectiblesFrameA: [],
+      collectiblesFrameB: [],
       watcher: [],
       charger: [],
       fleer: [],
       spitter: [],
       sentinel: [],
+      enemiesMotion: [],
       denial: [],
       greed: [],
       greedAttacks: [],
@@ -350,103 +427,82 @@ export function getSpritePack(): SpriteSheetPack {
       apathyAttacks: [],
       wrath: [],
       despair: [],
+      bossesExtra: [],
     };
   }
 
   if (!loadingStarted) {
     loadingStarted = true;
     void (async () => {
-      const [
-        heroImg,
-        heroExtraImg,
-        heroWalkRunImg,
-        weaponIconsImg,
-        fireTorchImg,
-        enemyVfxImg,
-        slashVfxImg,
-        ghostsImg,
-        enemiesOneImg,
-        enemiesTwoImg,
-        denialGreedImg,
-        greedAttacksImg,
-        envyApathyImg,
-        apathyAttacksImg,
-        wrathImg,
-        despairImg,
-        letterBgImg,
-      ] = await Promise.all([
-        loadImage(SPRITE_SHEET_URLS.hero),
-        loadImage(SPRITE_SHEET_URLS.heroExtra),
-        loadImage(SPRITE_SHEET_URLS.heroWalkRun),
-        loadImage(SPRITE_SHEET_URLS.weaponIcons),
-        loadImage(SPRITE_SHEET_URLS.fireTorch),
-        loadImage(SPRITE_SHEET_URLS.enemyVfx),
-        loadImage(SPRITE_SHEET_URLS.slashVfx),
-        loadImage(SPRITE_SHEET_URLS.ghosts),
-        loadImage(SPRITE_SHEET_URLS.enemiesOne),
-        loadImage(SPRITE_SHEET_URLS.enemiesTwo),
-        loadImage(SPRITE_SHEET_URLS.denialGreed),
-        loadImage(SPRITE_SHEET_URLS.greedAttacks),
-        loadImage(SPRITE_SHEET_URLS.envyApathy),
-        loadImage(SPRITE_SHEET_URLS.apathyAttacks),
-        loadImage(SPRITE_SHEET_URLS.wrath),
-        loadImage(SPRITE_SHEET_URLS.despair),
-        loadImage(SPRITE_SHEET_URLS.letterBg),
+      // ===== PHASE 1: CRITICAL (Hero + Walk/Run + Ghosts) — renders IMMEDIATELY =====
+      const [heroImg, heroWalkRunImg, ghostsImg] = await Promise.all([
+        loadImage(SPRITE_SHEET_URLS.hero, true),
+        loadImage(SPRITE_SHEET_URLS.heroWalkRun, true),
+        loadImage(SPRITE_SHEET_URLS.ghosts, true),
       ]);
-
       if (!cachedPack) return;
 
       if (heroImg) {
-        const rows = sliceSheetByRows(heroImg, 2, 4, { makeFlash: true });
-        cachedPack.hero = rows.flat();
-        // Crop a crisp transparent side-profile bust portrait (top ~56% head & shoulders)
-        const base = cachedPack.hero[0];
-        if (base && base.w > 4 && base.h > 4) {
-          try {
-            const pc = document.createElement('canvas');
-            pc.width = 96;
-            pc.height = 96;
-            const pctx = pc.getContext('2d');
-            if (pctx) {
-              pctx.imageSmoothingEnabled = false;
-              const cropH = Math.round(base.h * 0.54);
-              const cropW = Math.min(base.w, Math.round(cropH * 1.05));
-              const sx = Math.max(0, Math.round((base.w - cropW) * 0.48));
-              const sy = 0;
-              const scale = Math.min(90 / cropW, 90 / cropH);
-              const dw = cropW * scale;
-              const dh = cropH * scale;
-              pctx.drawImage(
-                base.canvas,
-                sx,
-                sy,
-                cropW,
-                cropH,
-                Math.round((96 - dw) / 2),
-                Math.round(96 - dh),
-                Math.round(dw),
-                Math.round(dh)
-              );
-              cachedPack.heroPortraitUrl = pc.toDataURL('image/png');
-            }
-          } catch {
-            // ignore tainted canvas errors
-          }
-        }
-      }
-      if (heroExtraImg) {
-        const rows = sliceSheetByRows(heroExtraImg, 2, 4, {
-          stripGridLines: true,
-          makeFlash: true,
-          cellInset: 5,
-        });
-        cachedPack.heroExtra = rows.flat();
+        cachedPack.hero = sliceSheetByRows(heroImg, 2, 4, { makeFlash: true }).flat();
+        cachedPack.heroPortraitUrl = cropBustPortrait(cachedPack.hero[0], 0.54);
       }
       if (heroWalkRunImg) {
         const rows = sliceSheetByRows(heroWalkRunImg, 2, 4, { makeFlash: true });
         cachedPack.heroWalk = rows[0] ?? [];
         cachedPack.heroRun = rows[1] ?? [];
       }
+      if (ghostsImg) {
+        cachedPack.ghosts = sliceSheetByRows(ghostsImg, 1, 4).flat();
+        cachedPack.motherPortraitUrl = cropBustPortrait(cachedPack.ghosts[0], 0.44);
+        cachedPack.lovePortraitUrl = cropBustPortrait(cachedPack.ghosts[2], 0.44);
+      }
+
+      cachedPack.heroReady = true;
+      notifyListeners();
+
+      // ===== PHASE 2: INTERACTIONS, EXTENDED GHOSTS, WEAPONS, OBSTACLES =====
+      const [
+        heroExtraImg,
+        heroInteractImg,
+        ghostsExtImg,
+        weaponIconsImg,
+        worldObstaclesImg,
+        storyCollectiblesImg,
+        fireTorchImg,
+        slashVfxImg,
+      ] = await Promise.all([
+        loadImage(SPRITE_SHEET_URLS.heroExtra),
+        loadImage(SPRITE_SHEET_URLS.heroInteract),
+        loadImage(SPRITE_SHEET_URLS.ghostsExt),
+        loadImage(SPRITE_SHEET_URLS.weaponIcons),
+        loadImage(SPRITE_SHEET_URLS.worldObstacles),
+        loadImage(SPRITE_SHEET_URLS.storyCollectibles),
+        loadImage(SPRITE_SHEET_URLS.fireTorch),
+        loadImage(SPRITE_SHEET_URLS.slashVfx),
+      ]);
+      if (!cachedPack) return;
+
+      if (heroExtraImg) {
+        cachedPack.heroExtra = sliceSheetByRows(heroExtraImg, 2, 4, {
+          stripGridLines: true,
+          makeFlash: true,
+          cellInset: 5,
+        }).flat();
+      }
+      await yieldToMain();
+      if (heroInteractImg) {
+        cachedPack.heroInteract = sliceSheetByRows(heroInteractImg, 1, 4, {
+          makeFlash: true,
+          cellInset: 3,
+        }).flat();
+      }
+      await yieldToMain();
+      if (ghostsExtImg) {
+        const rows = sliceSheetByRows(ghostsExtImg, 2, 4, { cellInset: 3 });
+        cachedPack.motherExt = rows[0] ?? [];
+        cachedPack.loveExt = rows[1] ?? [];
+      }
+      await yieldToMain();
       if (weaponIconsImg) {
         const frames = sliceSheetByRows(weaponIconsImg, 1, 4, { cellInset: 3 }).flat();
         cachedPack.weaponIcons = frames;
@@ -467,15 +523,23 @@ export function getSpritePack(): SpriteSheetPack {
           }
         });
       }
+      await yieldToMain();
+      if (worldObstaclesImg) {
+        cachedPack.worldObstacles = sliceSheetByRows(worldObstaclesImg, 2, 4, { cellInset: 3 }).flat();
+      }
+      await yieldToMain();
+      if (storyCollectiblesImg) {
+        const rows = sliceSheetByRows(storyCollectiblesImg, 2, 4, { cellInset: 3 });
+        cachedPack.collectiblesFrameA = rows[0] ?? [];
+        cachedPack.collectiblesFrameB = rows[1] ?? [];
+      }
+      await yieldToMain();
       if (fireTorchImg) {
         cachedPack.fireFrames = sliceSheetByRows(fireTorchImg, 2, 4, {
           stripGridLines: true,
           strictGrid: true,
           cellInset: 6,
         }).flat();
-      }
-      if (enemyVfxImg) {
-        cachedPack.enemyVfx = sliceSheetByRows(enemyVfxImg, 2, 4, { cellInset: 2 }).flat();
       }
       if (slashVfxImg) {
         cachedPack.slashVfx = sliceSheetByRows(slashVfxImg, 2, 4, {
@@ -484,14 +548,48 @@ export function getSpritePack(): SpriteSheetPack {
           cellInset: 6,
         }).flat();
       }
-      if (ghostsImg) {
-        cachedPack.ghosts = sliceSheetByRows(ghostsImg, 1, 4).flat();
+      notifyListeners();
+
+      // ===== PHASE 3: ENEMIES, BOSSES, VFX =====
+      const [
+        enemyVfxImg,
+        enemiesOneImg,
+        enemiesTwoImg,
+        enemiesMotionImg,
+        denialGreedImg,
+        greedAttacksImg,
+        envyApathyImg,
+        apathyAttacksImg,
+        wrathImg,
+        despairImg,
+        bossesExtraImg,
+        letterBgImg,
+      ] = await Promise.all([
+        loadImage(SPRITE_SHEET_URLS.enemyVfx),
+        loadImage(SPRITE_SHEET_URLS.enemiesOne),
+        loadImage(SPRITE_SHEET_URLS.enemiesTwo),
+        loadImage(SPRITE_SHEET_URLS.enemiesMotion),
+        loadImage(SPRITE_SHEET_URLS.denialGreed),
+        loadImage(SPRITE_SHEET_URLS.greedAttacks),
+        loadImage(SPRITE_SHEET_URLS.envyApathy),
+        loadImage(SPRITE_SHEET_URLS.apathyAttacks),
+        loadImage(SPRITE_SHEET_URLS.wrath),
+        loadImage(SPRITE_SHEET_URLS.despair),
+        loadImage(SPRITE_SHEET_URLS.bossesExtra),
+        loadImage(SPRITE_SHEET_URLS.letterBg),
+      ]);
+      if (!cachedPack) return;
+
+      if (enemyVfxImg) {
+        cachedPack.enemyVfx = sliceSheetByRows(enemyVfxImg, 2, 4, { cellInset: 2 }).flat();
       }
+      await yieldToMain();
       if (enemiesOneImg) {
         const rows = sliceSheetByRows(enemiesOneImg, 3, 4, { makeFlash: true });
         cachedPack.watcher = rows[0] ?? [];
         cachedPack.charger = [...(rows[1] ?? []), ...(rows[2] ?? [])];
       }
+      await yieldToMain();
       if (enemiesTwoImg) {
         const rows = sliceSheetByRows(enemiesTwoImg, 2, 4, { makeFlash: true });
         if (rows[0]) {
@@ -500,42 +598,58 @@ export function getSpritePack(): SpriteSheetPack {
         }
         cachedPack.sentinel = rows[1] ?? [];
       }
+      await yieldToMain();
+      if (enemiesMotionImg) {
+        cachedPack.enemiesMotion = sliceSheetByRows(enemiesMotionImg, 2, 4, {
+          makeFlash: true,
+          cellInset: 3,
+        }).flat();
+      }
+      await yieldToMain();
       if (denialGreedImg) {
         const rows = sliceSheetByRows(denialGreedImg, 2, 4, { makeFlash: true });
         cachedPack.denial = rows[0] ?? [];
         cachedPack.greed = rows[1] ?? [];
       }
+      await yieldToMain();
       if (greedAttacksImg) {
         cachedPack.greedAttacks = sliceSheetByRows(greedAttacksImg, 1, 4, {
           makeFlash: true,
           cellInset: 3,
         }).flat();
       }
+      await yieldToMain();
       if (envyApathyImg) {
         const rows = sliceSheetByRows(envyApathyImg, 2, 4, { makeFlash: true });
         cachedPack.envy = rows[0] ?? [];
         cachedPack.apathy = rows[1] ?? [];
       }
+      await yieldToMain();
       if (apathyAttacksImg) {
         cachedPack.apathyAttacks = sliceSheetByRows(apathyAttacksImg, 2, 4, {
           makeFlash: true,
           cellInset: 3,
         }).flat();
       }
+      await yieldToMain();
       if (wrathImg) {
-        const rows = sliceSheetByRows(wrathImg, 2, 3, { makeFlash: true });
-        cachedPack.wrath = rows.flat();
+        cachedPack.wrath = sliceSheetByRows(wrathImg, 2, 3, { makeFlash: true }).flat();
       }
       if (despairImg) {
         cachedPack.despair = sliceSheetByRows(despairImg, 1, 4, { makeFlash: true }).flat();
+      }
+      if (bossesExtraImg) {
+        cachedPack.bossesExtra = sliceSheetByRows(bossesExtraImg, 2, 4, {
+          makeFlash: true,
+          cellInset: 3,
+        }).flat();
       }
       if (letterBgImg) {
         cachedPack.letterBgImage = letterBgImg;
       }
 
       cachedPack.ready = true;
-      readyListeners.forEach((cb) => cb(cachedPack!));
-      readyListeners.clear();
+      notifyListeners();
     })();
   }
 

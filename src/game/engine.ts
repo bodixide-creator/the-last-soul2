@@ -29,11 +29,13 @@ import {
   drawGhost,
   drawHero,
   drawMemoryCollectible,
+  drawObstacle,
   drawProjectileSprite,
   drawProp,
   drawPuzzleNode,
   drawSoulOrb,
   drawWeaponPickup,
+  type ObstacleRenderState,
 } from './sprites';
 import { WEAPONS } from './weapons';
 import {
@@ -49,10 +51,12 @@ import type {
   AreaId,
   BossDef,
   BossId,
+  CutsceneActorPose,
   EnemyKind,
   GameMode,
   GameSettings,
   HudSnapshot,
+  ObstacleDef,
   PlayerAnimState,
   Rect,
   SaveSlotData,
@@ -159,6 +163,26 @@ interface BossRuntime {
   clones: { x: number; y: number; vx: number; life: number }[];
 }
 
+interface ObstacleRuntime extends ObstacleRenderState {
+  def: ObstacleDef;
+  prevX: number;
+  prevY: number;
+  crumbleState: 'solid' | 'shaking' | 'fallen';
+  crumbleTimer: number;
+}
+
+interface CutsceneActorRuntime {
+  character: 'hero' | 'mother' | 'love';
+  x: number;
+  targetX: number;
+  offsetY: number;
+  facing: 1 | -1;
+  pose: CutsceneActorPose;
+  alpha: number;
+  targetAlpha: number;
+  moving: boolean;
+}
+
 interface GhostRuntime {
   id: string;
   character: 'mother' | 'love';
@@ -246,6 +270,9 @@ export class GameEngine {
   private enemies: EnemyRuntime[] = [];
   private boss: BossRuntime | null = null;
   private ghosts: GhostRuntime[] = [];
+  private obstacleStates: ObstacleRuntime[] = [];
+  private interactAnimTimer = 0;
+  private interactAnimName: PlayerAnimState['name'] = 'interact';
   private projectiles: Projectile[] = [];
   private hazards: Hazard[] = [];
   private soulOrbs: SoulOrb[] = [];
@@ -286,6 +313,13 @@ export class GameEngine {
   private cutscene: ActiveCutsceneState | null = null;
   private cutsceneCharTimer = 0;
   private afterCutsceneCallback: (() => void) | null = null;
+  private cutsceneAnchorX = 0;
+  private cutsceneAnchorY = 520;
+  private cutsceneCamZoom = 1;
+  private cutsceneTargetZoom = 1;
+  private cutsceneCamOffsetX = 0;
+  private cutsceneTargetOffsetX = 0;
+  private cutsceneActors: CutsceneActorRuntime[] = [];
   private stationHornTimer = 5.5;
 
   // Intro & Ending cinematics
@@ -429,10 +463,20 @@ export class GameEngine {
   }
 
   private preloadBackdrops(): void {
+    const titleUrl = BACKDROP_PATHS.title;
+    if (titleUrl) {
+      const titleImg = new Image();
+      titleImg.referrerPolicy = 'no-referrer';
+      titleImg.decoding = 'sync';
+      (titleImg as HTMLImageElement & { fetchPriority?: string }).fetchPriority = 'high';
+      titleImg.src = titleUrl;
+      this.backdropImages.set('title', titleImg);
+    }
     Object.entries(BACKDROP_PATHS).forEach(([key, url]) => {
-      if (!url) return;
+      if (!url || key === 'title') return;
       const img = new Image();
       img.referrerPolicy = 'no-referrer';
+      img.decoding = 'async';
       img.src = url;
       this.backdropImages.set(key, img);
     });
@@ -949,6 +993,55 @@ export class GameEngine {
     else if (cue === 'ghost') this.audio.playGhostCue(true);
   }
 
+  private syncCutsceneActorsForBeat(beatIndex: number, isInitial: boolean): void {
+    const cs = this.cutscene;
+    if (!cs) return;
+    const beat = cs.beats[beatIndex];
+    if (!beat) return;
+    this.cutsceneTargetZoom = beat.camZoom ?? 1.24;
+    this.cutsceneTargetOffsetX = beat.camOffsetX ?? 0;
+    const prevMap = new Map<string, CutsceneActorRuntime>();
+    for (const a of this.cutsceneActors) prevMap.set(a.character, a);
+    this.cutsceneActors = beat.actors.map((spec) => {
+      const prev = prevMap.get(spec.character);
+      const startX =
+        prev && !isInitial
+          ? prev.x
+          : spec.pose === 'walk'
+          ? spec.offsetX + (spec.facing === -1 ? 95 : -95)
+          : spec.offsetX;
+      return {
+        character: spec.character,
+        x: startX,
+        targetX: spec.offsetX,
+        offsetY: spec.offsetY ?? 0,
+        facing: spec.facing,
+        pose: spec.pose,
+        alpha: prev && !isInitial ? prev.alpha : spec.alpha ?? 1,
+        targetAlpha: spec.alpha ?? 1,
+        moving: Math.abs(spec.offsetX - startX) > 4,
+      };
+    });
+  }
+
+  private updateCutsceneChoreography(dt: number): void {
+    const zoomLerp = 1 - Math.exp(-3.2 * dt);
+    this.cutsceneCamZoom += (this.cutsceneTargetZoom - this.cutsceneCamZoom) * zoomLerp;
+    this.cutsceneCamOffsetX += (this.cutsceneTargetOffsetX - this.cutsceneCamOffsetX) * zoomLerp;
+    for (const a of this.cutsceneActors) {
+      const dx = a.targetX - a.x;
+      if (Math.abs(dx) > 2) {
+        const speed = 105;
+        a.x += Math.sign(dx) * Math.min(Math.abs(dx), speed * dt);
+        a.moving = true;
+      } else {
+        a.x = a.targetX;
+        a.moving = false;
+      }
+      a.alpha += (a.targetAlpha - a.alpha) * Math.min(1, dt * 4.5);
+    }
+  }
+
   public startCutscene(cutsceneId: string, onComplete?: () => void): void {
     const def = CUTSCENES[cutsceneId];
     if (!def || def.beats.length === 0) {
@@ -956,12 +1049,19 @@ export class GameEngine {
       return;
     }
     this.clearInputs();
+    // Anchor stage squarely on the ground beneath the hero so characters stand naturally in-world
+    this.cutsceneAnchorX = Math.max(220, Math.min(this.area.width - 220, this.player.x + this.player.w / 2));
+    this.cutsceneAnchorY = this.player.y + this.player.h;
+    this.cutsceneCamZoom = 1.02;
+    this.cutsceneCamOffsetX = 0;
+
     const first = def.beats[0];
     const fullText = this.settings.language === 'ar' ? first.ar : first.en;
     this.cutscene = {
       cutsceneId: def.id,
       titleEn: def.titleEn,
       titleAr: def.titleAr,
+      isMemoryFlashback: def.isMemoryFlashback,
       beats: def.beats,
       beatIndex: 0,
       charIndex: 0,
@@ -969,6 +1069,8 @@ export class GameEngine {
       fullText,
       visibleText: '',
     };
+    this.cutsceneActors = [];
+    this.syncCutsceneActorsForBeat(0, true);
     this.cutsceneCharTimer = 0;
     this.afterCutsceneCallback = onComplete ?? null;
     this.audio.setTheme('cutscene');
@@ -999,6 +1101,7 @@ export class GameEngine {
     cs.complete = false;
     cs.fullText = fullText;
     cs.visibleText = '';
+    this.syncCutsceneActorsForBeat(nextIdx, false);
     this.cutsceneCharTimer = 0;
     this.audio.playCutsceneChord(nextBeat.mood);
     this.playCutsceneCue(nextBeat.soundCue);
@@ -1009,6 +1112,8 @@ export class GameEngine {
     if (!this.cutscene) return;
     const cb = this.afterCutsceneCallback;
     this.cutscene = null;
+    this.cutsceneActors = [];
+    this.cutsceneCamZoom = 1;
     this.afterCutsceneCallback = null;
     this.audio.setTheme(this.area.musicTheme as MusicThemeId);
     if (cb) {
@@ -1054,6 +1159,22 @@ export class GameEngine {
       this.projectiles = [];
       this.hazards = [];
       this.soulOrbs = [];
+      this.interactAnimTimer = 0;
+      this.obstacleStates = (this.area.obstacles ?? []).map((def) => ({
+        def,
+        x: def.x,
+        y: def.y,
+        prevX: def.x,
+        prevY: def.y,
+        angle: 0,
+        active: false,
+        warning: false,
+        shakeOffset: 0,
+        fallen: false,
+        alpha: 1,
+        crumbleState: 'solid',
+        crumbleTimer: 0,
+      }));
 
       // Spawn enemies
       this.enemies = this.area.enemies.map((sp) => {
@@ -1484,6 +1605,7 @@ export class GameEngine {
     }
 
     if (this.mode === 'cutscene') {
+      this.updateCutsceneChoreography(dt);
       if (this.cutscene && !this.cutscene.complete) {
         const charsPerSec =
           this.settings.dialogueSpeed === 'slow'
@@ -1523,6 +1645,7 @@ export class GameEngine {
       return;
     }
 
+    this.updateObstacles(dt);
     this.updatePlayer(dt);
     this.updateGhosts(dt);
     this.updateCutsceneTriggers();
@@ -1847,11 +1970,149 @@ export class GameEngine {
 
   private getSolids(): SolidSurface[] {
     const bossActive = Boolean(this.boss && this.boss.active && !this.boss.defeated);
-    return this.area.platforms.filter((p) => {
+    const base: SolidSurface[] = this.area.platforms.filter((p) => {
       if (p.bossGate) return bossActive;
       if (p.puzzleGateId) return !this.solvedGates.has(p.puzzleGateId);
       return true;
     });
+    for (const ob of this.obstacleStates) {
+      if (ob.def.kind === 'movingPlatform') {
+        base.push({ x: ob.x, y: ob.y, w: ob.def.w, h: ob.def.h, oneWay: true });
+      } else if (ob.def.kind === 'crumbleBridge' && !ob.fallen) {
+        base.push({ x: ob.x, y: ob.y, w: ob.def.w, h: ob.def.h, oneWay: true });
+      }
+    }
+    return base;
+  }
+
+  private updateObstacles(dt: number): void {
+    const p = this.player;
+    const pBox: Rect = { x: p.x + 3, y: p.y + 4, w: p.w - 6, h: p.h - 4 };
+    const pFootY = p.y + p.h;
+    const pCenterX = p.x + p.w / 2;
+
+    for (const ob of this.obstacleStates) {
+      const def = ob.def;
+      ob.prevX = ob.x;
+      ob.prevY = ob.y;
+      const period = Math.max(0.8, def.period ?? 3.0);
+      const phase = ((this.time / period + (def.phase ?? 0)) % 1 + 1) % 1;
+
+      if (def.kind === 'movingPlatform') {
+        const range = def.range ?? 90;
+        const offset = Math.sin(phase * Math.PI * 2) * range * 0.5;
+        if (def.axis === 'x') {
+          ob.x = def.x + offset;
+          ob.y = def.y;
+        } else {
+          ob.x = def.x;
+          ob.y = def.y + offset;
+        }
+        // Carry player smoothly if standing atop platform
+        const onTop =
+          p.onGround &&
+          pCenterX >= ob.prevX - 4 &&
+          pCenterX <= ob.prevX + def.w + 4 &&
+          Math.abs(pFootY - ob.prevY) <= 8;
+        if (onTop) {
+          p.x += ob.x - ob.prevX;
+          p.y += ob.y - ob.prevY;
+        }
+      } else if (def.kind === 'crumbleBridge') {
+        if (ob.crumbleState === 'solid') {
+          ob.warning = false;
+          ob.shakeOffset = 0;
+          ob.fallen = false;
+          ob.alpha = 1;
+          const standing =
+            p.onGround &&
+            pCenterX >= def.x - 4 &&
+            pCenterX <= def.x + def.w + 4 &&
+            Math.abs(pFootY - def.y) <= 8;
+          if (standing) {
+            ob.crumbleState = 'shaking';
+            ob.crumbleTimer = 0.65;
+            ob.warning = true;
+          }
+        } else if (ob.crumbleState === 'shaking') {
+          ob.crumbleTimer -= dt;
+          ob.shakeOffset = Math.sin(this.time * 52) * 3.5;
+          if (ob.crumbleTimer <= 0) {
+            ob.crumbleState = 'fallen';
+            ob.crumbleTimer = 3.1;
+            ob.fallen = true;
+            ob.warning = false;
+            ob.shakeOffset = 0;
+            this.spawnParticles(def.x + def.w / 2, def.y + 8, 10, '#6e5645', 140, 260, 3.5, 0.5);
+          }
+        } else {
+          ob.crumbleTimer -= dt;
+          ob.alpha = Math.max(0.14, 1 - Math.min(1, ob.crumbleTimer));
+          if (ob.crumbleTimer <= 0) {
+            ob.crumbleState = 'solid';
+            ob.fallen = false;
+            ob.alpha = 1;
+          }
+        }
+      } else if (def.kind === 'pendulum') {
+        const maxAngle = def.range ?? 0.72;
+        ob.angle = Math.sin(phase * Math.PI * 2) * maxAngle;
+        const tipX = def.x - Math.sin(ob.angle) * def.h;
+        const tipY = def.y + Math.cos(ob.angle) * def.h;
+        const bladeRadius = Math.max(22, (def.w ?? 64) * 0.34);
+        if (!p.dead && Math.hypot(pCenterX - tipX, p.y + p.h * 0.5 - tipY) < bladeRadius + 10) {
+          const knockDir = pCenterX >= tipX ? 1 : -1;
+          this.damagePlayer(def.damage ?? 16, knockDir);
+        }
+      } else if (def.kind === 'spikes') {
+        ob.warning = phase >= 0.5 && phase < 0.68;
+        ob.active = phase >= 0.68;
+        if (!p.dead && ob.active) {
+          const spikeBox: Rect = { x: def.x + 6, y: def.y + 6, w: def.w - 12, h: def.h - 6 };
+          if (rectsOverlap(pBox, spikeBox)) {
+            this.damagePlayer(def.damage ?? 14, -p.facing);
+          }
+        }
+      } else if (def.kind === 'crusher') {
+        const range = def.range ?? 136;
+        if (phase < 0.38) {
+          ob.y = def.y;
+          ob.warning = false;
+          ob.shakeOffset = 0;
+          ob.active = false;
+        } else if (phase < 0.54) {
+          ob.y = def.y;
+          ob.warning = true;
+          ob.shakeOffset = Math.sin(this.time * 48) * 2.5;
+          ob.active = false;
+        } else if (phase < 0.66) {
+          const t = (phase - 0.54) / 0.12;
+          ob.y = def.y + range * (t * t);
+          ob.warning = false;
+          ob.shakeOffset = 0;
+          ob.active = true;
+          if (t > 0.9 && ob.prevY < def.y + range * 0.9) {
+            this.addShake(0.18);
+            this.spawnParticles(def.x + def.w / 2, def.y + def.h + range, 8, '#8a8f99', 150, -60, 3, 0.35);
+          }
+        } else if (phase < 0.78) {
+          ob.y = def.y + range;
+          ob.active = true;
+          ob.warning = false;
+        } else {
+          const t = (phase - 0.78) / 0.22;
+          ob.y = def.y + range * (1 - t);
+          ob.active = false;
+          ob.warning = false;
+        }
+        if (!p.dead && ob.active) {
+          const blockBox: Rect = { x: ob.x + 6, y: ob.y + 8, w: def.w - 12, h: def.h - 8 };
+          if (rectsOverlap(pBox, blockBox)) {
+            this.damagePlayer(def.damage ?? 22, pCenterX >= ob.x + def.w / 2 ? 1 : -1);
+          }
+        }
+      }
+    }
   }
 
   private recomputeSolvedGates(announce = true): void {
@@ -1882,7 +2143,14 @@ export class GameEngine {
     const node = this.area.puzzleNodes?.find((n) => n.id === id);
     if (!node || this.activatedPuzzleNodes.has(id)) return false;
     this.activatedPuzzleNodes.add(id);
-    this.player.anim = { name: 'interact', frame: 0, timer: 0 };
+    this.interactAnimName =
+      node.kind === 'lever'
+        ? 'pullLever'
+        : node.kind === 'brazier'
+        ? 'kindleBrazier'
+        : 'reachMemory';
+    this.interactAnimTimer = 0.46;
+    this.player.anim = { name: this.interactAnimName, frame: 0, timer: 0 };
     if (node.kind === 'brazier') this.audio.playFireIgnite();
     else this.audio.playCheckpoint();
     this.triggerRumble(0.35, 0.2, 110);
@@ -2135,6 +2403,9 @@ export class GameEngine {
 
     // Animation state resolution
     p.anim.timer += dt;
+    if (this.interactAnimTimer > 0) {
+      this.interactAnimTimer = Math.max(0, this.interactAnimTimer - dt);
+    }
     if (p.hurtTimer > 0) {
       p.anim.name = 'hurt';
     } else if (p.soulPulseWaveTimer > 0) {
@@ -2154,6 +2425,8 @@ export class GameEngine {
           : 'attackLight';
     } else if (p.dashTimer > 0) {
       p.anim.name = 'dash';
+    } else if (this.interactAnimTimer > 0 && p.onGround && Math.abs(p.vx) < 90) {
+      p.anim.name = this.interactAnimName;
     } else if (!p.onGround) {
       p.anim.name = p.vy < 0 ? (p.jumpsRemaining === 0 ? 'doubleJump' : 'jump') : 'fall';
     } else if (Math.abs(p.vx) > 24) {
@@ -3100,6 +3373,8 @@ export class GameEngine {
         this.checkpointY = cp.y - p.h;
         p.hp = p.maxHp;
         p.soul = p.maxSoul;
+        this.interactAnimName = 'kindleBrazier';
+        this.interactAnimTimer = 0.44;
         this.audio.playCheckpoint();
         this.spawnParticles(cp.x + 12, cp.y - 45, 18, '#f0d8a8', 150, -30, 3.5, 0.65);
         this.showToast(UI_STRINGS[this.settings.language].checkpointLit);
@@ -3115,7 +3390,7 @@ export class GameEngine {
       }
     }
 
-    // Memories (each memory also grants +2 Max Soul & heals!)
+    // Memories (each memory also grants +3 Max Soul & heals!)
     for (const mem of this.area.memories) {
       if (this.collectedMemories.has(mem.id)) continue;
       if (Math.hypot(p.x + p.w / 2 - mem.x, p.y + p.h / 2 - mem.y) < 42) {
@@ -3123,6 +3398,8 @@ export class GameEngine {
         p.maxSoul = Math.min(160, p.maxSoul + 3);
         p.soul = p.maxSoul;
         p.hp = Math.min(p.maxHp, p.hp + 25);
+        this.interactAnimName = 'reachMemory';
+        this.interactAnimTimer = 0.42;
         this.audio.playCheckpoint();
         this.triggerRumble(0.25, 0.2, 110);
         this.spawnParticles(mem.x, mem.y, 22, '#d8e9fa', 165, -25, 3, 0.65);
@@ -3374,9 +3651,18 @@ export class GameEngine {
       this.renderFogLayer(ctx, vw, 0.25, 0.14);
     }
 
-    // 3. World space transform
+    // 3. World space transform (with smooth cinematic zoom/pan during live in-world cutscenes!)
     ctx.save();
-    ctx.translate(sx - this.camX, sy - this.camY);
+    if (this.mode === 'cutscene' && this.cutscene) {
+      const z = this.cutsceneCamZoom;
+      const focusX = this.cutsceneAnchorX + this.cutsceneCamOffsetX;
+      const focusY = this.cutsceneAnchorY - 68;
+      ctx.translate(vw / 2, VIRTUAL_HEIGHT * 0.54);
+      ctx.scale(z, z);
+      ctx.translate(-focusX + sx * 0.3, -focusY + sy * 0.3);
+    } else {
+      ctx.translate(sx - this.camX, sy - this.camY);
+    }
 
     // Full modeled architectural gothic room for Prologue (NO flat photo!)
     if (this.areaId === 'prologue') {
@@ -3417,6 +3703,12 @@ export class GameEngine {
       if (!this.collectedMemories.has(mem.id)) {
         drawMemoryCollectible(ctx, mem.x, mem.y, mem.kind, this.time);
       }
+    }
+
+    // Dynamic Animated World Obstacles (pendulums, spikes, crushers, moving rune platforms, crumble bridges)
+    for (const ob of this.obstacleStates) {
+      if (ob.def.x + ob.def.w < this.camX - 240 || ob.def.x > this.camX + vw + 240) continue;
+      drawObstacle(ctx, ob.def, ob, this.time);
     }
 
     // Swamp black water reflections behind ground
@@ -3662,20 +3954,71 @@ export class GameEngine {
     }
 
     const interiorScale = this.areaId === 'prologue' ? 1.32 : 1;
-    drawHero(
-      ctx,
-      this.player.x,
-      this.player.y,
-      this.player.w,
-      this.player.h,
-      this.player.facing,
-      this.player.anim,
-      this.time,
-      this.player.invulnTimer > 0 && this.player.dashTimer <= 0,
-      this.player.scaleX * interiorScale,
-      this.player.scaleY * interiorScale,
-      this.activeWeaponId
-    );
+    if (this.mode === 'cutscene' && this.cutscene) {
+      // Soft theatrical stage spotlight under live cutscene actors
+      const spotX = this.cutsceneAnchorX + this.cutsceneCamOffsetX * 0.5;
+      const spotY = this.cutsceneAnchorY - 36;
+      const sg = ctx.createRadialGradient(spotX, spotY, 16, spotX, spotY, 260);
+      sg.addColorStop(0, 'rgba(246, 228, 188, 0.2)');
+      sg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(spotX, spotY, 260, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Render real animated character sprites directly inside the live game world!
+      for (const actor of this.cutsceneActors) {
+        const ax = this.cutsceneAnchorX + actor.x;
+        const ay = this.cutsceneAnchorY + actor.offsetY;
+        const activePose: CutsceneActorPose = actor.moving ? 'walk' : actor.pose;
+        if (actor.character === 'hero') {
+          const heroPose: PlayerAnimState['name'] =
+            activePose === 'walk'
+              ? 'walk'
+              : activePose === 'kneel'
+              ? 'interact'
+              : activePose === 'reach'
+              ? 'reachMemory'
+              : activePose === 'lookUp'
+              ? 'lookUp'
+              : 'idle';
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(1, actor.alpha));
+          drawHero(
+            ctx,
+            ax - this.player.w / 2,
+            ay - this.player.h,
+            this.player.w,
+            this.player.h,
+            actor.facing,
+            { name: heroPose, frame: 0, timer: this.time },
+            this.time,
+            false,
+            1.1,
+            1.1,
+            this.activeWeaponId
+          );
+          ctx.restore();
+        } else {
+          drawGhost(ctx, actor.character, ax, ay, this.time, actor.alpha, activePose, actor.facing);
+        }
+      }
+    } else {
+      drawHero(
+        ctx,
+        this.player.x,
+        this.player.y,
+        this.player.w,
+        this.player.h,
+        this.player.facing,
+        this.player.anim,
+        this.time,
+        this.player.invulnTimer > 0 && this.player.dashTimer <= 0,
+        this.player.scaleX * interiorScale,
+        this.player.scaleY * interiorScale,
+        this.activeWeaponId
+      );
+    }
 
     // Floating magnetic Soul Orbs (enemy kill rewards)
     for (const orb of this.soulOrbs) {

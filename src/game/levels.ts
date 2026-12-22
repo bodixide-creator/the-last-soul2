@@ -241,6 +241,20 @@ export const AREAS: Record<AreaId, AreaDef> = {
         pose: 'idle',
       },
     ],
+    cutscenes: [
+      {
+        id: 'trig_scene_woods_echo',
+        cutsceneId: 'scene_woods_echo',
+        triggerX: 2520,
+      },
+    ],
+    obstacles: [
+      { id: 'w_ob_plat1', kind: 'movingPlatform', x: 1460, y: 452, w: 112, h: 20, range: 110, axis: 'y', period: 3.4, phase: 0 },
+      { id: 'w_ob_spike1', kind: 'spikes', x: 1240, y: GROUND_Y - 26, w: 96, h: 28, period: 3.2, phase: 0.2, damage: 14 },
+      { id: 'w_ob_crumb1', kind: 'crumbleBridge', x: 3090, y: GROUND_Y, w: 126, h: 22 },
+      { id: 'w_ob_pend1', kind: 'pendulum', x: 3560, y: 240, w: 72, h: 248, range: 0.72, period: 2.8, phase: 0, damage: 16 },
+      { id: 'w_ob_spike2', kind: 'spikes', x: 3980, y: GROUND_Y - 26, w: 96, h: 28, period: 2.9, phase: 0.5, damage: 14 },
+    ],
     boss: {
       id: 'denial',
       spawnX: 5620,
@@ -383,8 +397,16 @@ export const AREAS: Record<AreaId, AreaDef> = {
       {
         id: 'trig_scene_mother_letter',
         cutsceneId: 'scene_mother_letter',
-        triggerX: 2820,
+        triggerX: 3020,
       },
+    ],
+    obstacles: [
+      { id: 'c_ob_crumb1', kind: 'crumbleBridge', x: 980, y: GROUND_Y, w: 136, h: 22 },
+      { id: 'c_ob_spike1', kind: 'spikes', x: 1500, y: GROUND_Y - 26, w: 96, h: 28, period: 2.8, phase: 0, damage: 16 },
+      { id: 'c_ob_pend1', kind: 'pendulum', x: 1840, y: 230, w: 74, h: 258, range: 0.78, period: 2.5, phase: 0.25, damage: 18 },
+      { id: 'c_ob_plat1', kind: 'movingPlatform', x: 2290, y: 454, w: 120, h: 20, range: 110, axis: 'x', period: 3.6, phase: 0 },
+      { id: 'c_ob_crush1', kind: 'crusher', x: 3420, y: 318, w: 84, h: 68, range: 134, period: 3.4, phase: 0.1, damage: 22 },
+      { id: 'c_ob_spike2', kind: 'spikes', x: 3880, y: GROUND_Y - 26, w: 96, h: 28, period: 2.6, phase: 0.6, damage: 16 },
     ],
     boss: {
       id: 'greed',
@@ -494,8 +516,15 @@ export const AREAS: Record<AreaId, AreaDef> = {
       {
         id: 'trig_scene_call',
         cutsceneId: 'scene_call',
-        triggerX: 920,
+        triggerX: 1340,
       },
+    ],
+    obstacles: [
+      { id: 'st_ob_crumb1', kind: 'crumbleBridge', x: 1020, y: GROUND_Y, w: 128, h: 22 },
+      { id: 'st_ob_spike1', kind: 'spikes', x: 1680, y: GROUND_Y - 26, w: 96, h: 28, period: 3.0, phase: 0.2, damage: 14 },
+      { id: 'st_ob_pend1', kind: 'pendulum', x: 1960, y: 235, w: 72, h: 252, range: 0.72, period: 2.7, phase: 0.5, damage: 18 },
+      { id: 'st_ob_plat1', kind: 'movingPlatform', x: 2390, y: 458, w: 118, h: 20, range: 104, axis: 'y', period: 3.1, phase: 0 },
+      { id: 'st_ob_crush1', kind: 'crusher', x: 2980, y: 318, w: 80, h: 66, range: 136, period: 3.3, phase: 0.35, damage: 20 },
     ],
   },
 
@@ -620,6 +649,14 @@ export const AREAS: Record<AreaId, AreaDef> = {
         cutsceneId: 'scene_comparison',
         triggerX: 3920,
       },
+    ],
+    obstacles: [
+      { id: 'v_ob_plat1', kind: 'movingPlatform', x: 865, y: 468, w: 118, h: 20, range: 86, axis: 'y', period: 3.2, phase: 0.1 },
+      { id: 'v_ob_pend1', kind: 'pendulum', x: 1740, y: 230, w: 74, h: 256, range: 0.8, period: 2.4, phase: 0, damage: 20 },
+      { id: 'v_ob_spike1', kind: 'spikes', x: 2080, y: GROUND_Y - 26, w: 128, h: 28, period: 2.6, phase: 0.4, damage: 18 },
+      { id: 'v_ob_crumb1', kind: 'crumbleBridge', x: 2595, y: 468, w: 140, h: 22 },
+      { id: 'v_ob_crush1', kind: 'crusher', x: 3510, y: 316, w: 86, h: 68, range: 136, period: 3.0, phase: 0.2, damage: 24 },
+      { id: 'v_ob_pend2', kind: 'pendulum', x: 4440, y: 235, w: 72, h: 252, range: 0.74, period: 2.5, phase: 0.6, damage: 20 },
     ],
     boss: {
       id: 'envy',
@@ -758,6 +795,14 @@ export const AREAS: Record<AreaId, AreaDef> = {
         cutsceneId: 'scene_hospital_rain',
         triggerX: 2920,
       },
+    ],
+    obstacles: [
+      { id: 'sw_ob_crumb1', kind: 'crumbleBridge', x: 785, y: GROUND_Y + 6, w: 130, h: 22 },
+      { id: 'sw_ob_spike1', kind: 'spikes', x: 1620, y: GROUND_Y - 26, w: 128, h: 28, period: 2.7, phase: 0.15, damage: 18 },
+      { id: 'sw_ob_pend1', kind: 'pendulum', x: 2150, y: 235, w: 74, h: 254, range: 0.76, period: 2.6, phase: 0.3, damage: 20 },
+      { id: 'sw_ob_plat1', kind: 'movingPlatform', x: 2645, y: 468, w: 120, h: 20, range: 94, axis: 'y', period: 3.0, phase: 0 },
+      { id: 'sw_ob_crush1', kind: 'crusher', x: 3440, y: 316, w: 84, h: 68, range: 136, period: 2.9, phase: 0.5, damage: 24 },
+      { id: 'sw_ob_spike2', kind: 'spikes', x: 4120, y: GROUND_Y - 26, w: 96, h: 28, period: 2.5, phase: 0.7, damage: 18 },
     ],
     boss: {
       id: 'apathy',
@@ -900,8 +945,17 @@ export const AREAS: Record<AreaId, AreaDef> = {
       {
         id: 'trig_scene_truth',
         cutsceneId: 'scene_truth',
-        triggerX: 4320,
+        triggerX: 4540,
       },
+    ],
+    obstacles: [
+      { id: 'ft_ob_crumb1', kind: 'crumbleBridge', x: 945, y: GROUND_Y, w: 132, h: 22 },
+      { id: 'ft_ob_pend1', kind: 'pendulum', x: 1480, y: 230, w: 76, h: 258, range: 0.82, period: 2.3, phase: 0, damage: 22 },
+      { id: 'ft_ob_crush1', kind: 'crusher', x: 1790, y: 316, w: 86, h: 68, range: 136, period: 2.7, phase: 0.4, damage: 26 },
+      { id: 'ft_ob_plat1', kind: 'movingPlatform', x: 2285, y: 468, w: 130, h: 20, range: 100, axis: 'x', period: 3.1, phase: 0 },
+      { id: 'ft_ob_spike1', kind: 'spikes', x: 3240, y: GROUND_Y - 26, w: 128, h: 28, period: 2.4, phase: 0.25, damage: 20 },
+      { id: 'ft_ob_pend2', kind: 'pendulum', x: 3640, y: 230, w: 76, h: 258, range: 0.8, period: 2.2, phase: 0.55, damage: 22 },
+      { id: 'ft_ob_crush2', kind: 'crusher', x: 3980, y: 316, w: 86, h: 68, range: 136, period: 2.6, phase: 0.15, damage: 26 },
     ],
     boss: {
       id: 'wrath',
@@ -1002,8 +1056,12 @@ export const AREAS: Record<AreaId, AreaDef> = {
       {
         id: 'trig_scene_rooftop',
         cutsceneId: 'scene_rooftop',
-        triggerX: 2560,
+        triggerX: 2280,
       },
+    ],
+    obstacles: [
+      { id: 'rt_ob_plat1', kind: 'movingPlatform', x: 945, y: 462, w: 124, h: 20, range: 84, axis: 'y', period: 3.8, phase: 0 },
+      { id: 'rt_ob_plat2', kind: 'movingPlatform', x: 1805, y: 454, w: 124, h: 20, range: 76, axis: 'y', period: 3.6, phase: 0.5 },
     ],
   },
 
@@ -1097,6 +1155,13 @@ export const AREAS: Record<AreaId, AreaDef> = {
     ],
     enemies: [],
     ghosts: [],
+    obstacles: [
+      { id: 'vd_ob_plat1', kind: 'movingPlatform', x: 680, y: 472, w: 112, h: 20, range: 74, axis: 'y', period: 3.2, phase: 0 },
+      { id: 'vd_ob_crumb1', kind: 'crumbleBridge', x: 1260, y: GROUND_Y, w: 118, h: 22 },
+      { id: 'vd_ob_pend1', kind: 'pendulum', x: 1610, y: 230, w: 74, h: 258, range: 0.78, period: 2.3, phase: 0.2, damage: 22 },
+      { id: 'vd_ob_crumb2', kind: 'crumbleBridge', x: 1860, y: GROUND_Y, w: 118, h: 22 },
+      { id: 'vd_ob_spike1', kind: 'spikes', x: 2040, y: GROUND_Y - 26, w: 96, h: 28, period: 2.4, phase: 0.6, damage: 20 },
+    ],
     boss: {
       id: 'despair',
       spawnX: 3560,

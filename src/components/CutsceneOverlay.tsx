@@ -1,7 +1,8 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, FastForward } from 'lucide-react';
 import { UI_STRINGS } from '../game/localization';
-import type { ActiveCutsceneState, Language } from '../game/types';
+import { getSpritePack, onSpritePackReady } from '../game/spriteImages';
+import type { ActiveCutsceneState, Language, SpeakerId } from '../game/types';
 
 interface CutsceneOverlayProps {
   cutscene: ActiveCutsceneState;
@@ -10,6 +11,13 @@ interface CutsceneOverlayProps {
   onSkip: () => void;
 }
 
+/**
+ * Live In-World Cinematic Overlay:
+ * Transparent center window reveals the real animated Canvas2D characters
+ * (hero, mother, beloved) moving, turning, reaching, comforting, and waving
+ * inside the actual game world. Only widescreen letterbox bars, subtle memory
+ * tint, atmospheric particles, and a crafted dialogue box frame the scene.
+ */
 export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
   cutscene,
   lang,
@@ -21,119 +29,133 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
   const beat = cutscene.beats[cutscene.beatIndex] ?? cutscene.beats[0];
   const title = isRtl ? cutscene.titleAr : cutscene.titleEn;
 
-  const speakerColor = (speaker: string) => {
+  const [portraits, setPortraits] = useState(() => {
+    const p = getSpritePack();
+    return {
+      hero: p.heroPortraitUrl,
+      mother: p.motherPortraitUrl,
+      love: p.lovePortraitUrl,
+    };
+  });
+
+  useEffect(() => {
+    return onSpritePackReady((p) => {
+      setPortraits({
+        hero: p.heroPortraitUrl,
+        mother: p.motherPortraitUrl,
+        love: p.lovePortraitUrl,
+      });
+    });
+  }, []);
+
+  const speakerAccent = (speaker: SpeakerId) => {
     switch (speaker) {
       case 'mother':
-        return '#b8d4ed';
+        return '#9cc8f0';
       case 'love':
-        return '#d2cbf2';
+        return '#c6baf5';
       case 'hero':
-        return '#f2e4c4';
+        return '#efd5a4';
       default:
-        return '#c6d1df';
+        return '#c2cbd8';
     }
   };
 
+  const portraitUrl =
+    beat.speaker === 'mother'
+      ? portraits.mother
+      : beat.speaker === 'love'
+      ? portraits.love
+      : beat.speaker === 'hero'
+      ? portraits.hero
+      : undefined;
+
   const particles = useMemo(
     () =>
-      Array.from({ length: beat.effect === 'rain' ? 26 : 16 }).map((_, i) => ({
-        id: i,
-        left: `${(i * 19.7 + 3) % 100}%`,
-        delay: `${(i * 0.23) % 2.4}s`,
-        duration:
-          beat.effect === 'rain'
-            ? `${0.65 + (i % 5) * 0.14}s`
-            : `${4.2 + (i % 5) * 0.9}s`,
-        size: beat.effect === 'rain' ? 2 : 2 + (i % 3),
-        opacity: 0.25 + (i % 4) * 0.14,
-      })),
+      Array.from({ length: beat.effect === 'rain' ? 24 : beat.effect === 'none' ? 0 : 14 }).map(
+        (_, i) => ({
+          id: i,
+          left: `${(i * 21.3 + 4) % 100}%`,
+          delay: `${(i * 0.27) % 2.2}s`,
+          duration:
+            beat.effect === 'rain'
+              ? `${0.62 + (i % 5) * 0.14}s`
+              : `${4.2 + (i % 5) * 0.9}s`,
+          size: beat.effect === 'rain' ? 2 : 2 + (i % 3),
+          opacity: 0.24 + (i % 4) * 0.14,
+        })
+      ),
     [beat.effect]
   );
 
-  const moodTint =
-    beat.mood === 'dawn'
-      ? 'rgba(255, 198, 138, 0.16)'
-      : beat.mood === 'hope'
-      ? 'rgba(182, 206, 232, 0.12)'
-      : beat.mood === 'tension'
-      ? 'rgba(160, 62, 68, 0.14)'
-      : 'rgba(12, 18, 28, 0.24)';
+  const memoryTintStyle =
+    beat.memoryTint === 'pastWarm'
+      ? 'rgba(130, 88, 46, 0.14)'
+      : beat.memoryTint === 'pastRain'
+      ? 'rgba(34, 52, 82, 0.18)'
+      : beat.memoryTint === 'hopeDawn'
+      ? 'rgba(255, 206, 146, 0.12)'
+      : 'rgba(0, 0, 0, 0)';
+
+  const accent = speakerAccent(beat.speaker);
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#050608] flex flex-col justify-between overflow-hidden select-none"
+      className="fixed inset-0 z-50 flex flex-col justify-between overflow-hidden select-none pointer-events-auto"
       dir={isRtl ? 'rtl' : 'ltr'}
       data-testid="cutscene-overlay"
       onClick={onAdvance}
     >
-      {/* Animated full-bleed cinematic frame (zero backdrop-blur) */}
-      <div className="absolute inset-0 overflow-hidden">
-        <img
-          key={`${cutscene.cutsceneId}-${cutscene.beatIndex}`}
-          src={beat.image}
-          alt={title}
-          className="w-full h-full object-cover cutscene-ken-burns"
-          style={
-            {
-              '--kb-scale-from': beat.zoomFrom,
-              '--kb-scale-to': beat.zoomTo,
-              '--kb-x-from': `${beat.panXFrom ?? 0}px`,
-              '--kb-x-to': `${beat.panXTo ?? 0}px`,
-            } as React.CSSProperties
-          }
-        />
-
-        {/* Atmospheric mood wash & edge vignette */}
-        <div className="absolute inset-0" style={{ backgroundColor: moodTint }} />
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'radial-gradient(ellipse at center, rgba(0,0,0,0) 42%, rgba(4,5,8,0.78) 100%)',
-          }}
-        />
-        <div
-          className="absolute inset-x-0 bottom-0 h-[44%]"
-          style={{
-            background:
-              'linear-gradient(to top, rgba(4,5,8,0.95) 0%, rgba(4,5,8,0.68) 46%, rgba(4,5,8,0) 100%)',
-          }}
-        />
-
-        {/* Cinematic weather/light particles */}
-        {beat.effect !== 'none' && (
-          <div className="absolute inset-0 pointer-events-none overflow-hidden">
-            {particles.map((pt) => (
-              <span
-                key={pt.id}
-                className={
-                  beat.effect === 'rain'
-                    ? 'cutscene-rain-drop'
-                    : beat.effect === 'dawn'
-                    ? 'cutscene-dawn-mote'
-                    : 'cutscene-dust-mote'
-                }
-                style={{
-                  left: pt.left,
-                  animationDelay: pt.delay,
-                  animationDuration: pt.duration,
-                  width: `${pt.size}px`,
-                  height: beat.effect === 'rain' ? '26px' : `${pt.size}px`,
-                  opacity: pt.opacity,
-                }}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Top widescreen letterbox bar */}
+      {/* Subtle flashback wash & soft vignette (leaves live animated characters crystal clear!) */}
       <div
-        className="relative z-10 h-14 md:h-16 bg-[#050608] flex items-center justify-between px-5 md:px-10 border-b border-[#dfd4bd]/12"
+        className="absolute inset-0 pointer-events-none transition-colors duration-700"
+        style={{ backgroundColor: memoryTintStyle }}
+      />
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            'radial-gradient(ellipse at center, rgba(0,0,0,0) 48%, rgba(4,5,9,0.58) 100%)',
+        }}
+      />
+
+      {/* Lightweight live particles over the scene */}
+      {particles.length > 0 && (
+        <div className="absolute inset-0 pointer-events-none overflow-hidden">
+          {particles.map((pt) => (
+            <span
+              key={pt.id}
+              className={
+                beat.effect === 'rain'
+                  ? 'cutscene-rain-drop'
+                  : beat.effect === 'dawn'
+                  ? 'cutscene-dawn-mote'
+                  : 'cutscene-dust-mote'
+              }
+              style={{
+                left: pt.left,
+                animationDelay: pt.delay,
+                animationDuration: pt.duration,
+                width: `${pt.size}px`,
+                height: beat.effect === 'rain' ? '22px' : `${pt.size}px`,
+                opacity: pt.opacity,
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Top widescreen cinematic letterbox bar */}
+      <div
+        className="relative z-10 h-14 md:h-16 bg-[#050608]/96 flex items-center justify-between px-5 md:px-10 border-b border-[#e8dcc2]/18 animate-letterbox-top"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 min-w-0">
-          <span className="font-display-auto text-xs md:text-sm tracking-[0.18em] text-[#dcd3c0] truncate">
+          <span
+            className="inline-block w-2 h-2 rotate-45 shrink-0"
+            style={{ backgroundColor: cutscene.isMemoryFlashback ? '#a5c4e8' : '#ecd4a2' }}
+          />
+          <span className="font-display-auto text-xs md:text-sm tracking-[0.16em] text-[#ece3cf] truncate">
             {title}
           </span>
         </div>
@@ -142,37 +164,96 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
           type="button"
           data-testid="cutscene-skip-btn"
           onClick={onSkip}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs tracking-[0.12em] text-[#c8c2b6] border border-[#d6cfc2]/25 hover:border-[#f0e6d0]/60 hover:text-[#f8f3e8] transition-colors cursor-pointer"
+          className="flex items-center gap-1.5 px-3 py-1.5 text-xs tracking-[0.1em] text-[#d4cec2] border border-[#d6cfc2]/28 hover:border-[#f0e6d0]/70 hover:text-[#fff9ed] transition-colors cursor-pointer"
         >
           <FastForward className="w-3.5 h-3.5" />
           <span>{ui.cutsceneSkip}</span>
         </button>
       </div>
 
-      {/* Bottom widescreen letterbox bar + subtitle band */}
-      <div className="relative z-10 flex flex-col items-center">
-        <div className="w-full max-w-3xl px-6 md:px-10 pb-5 md:pb-6 animate-subtle-in">
-          {ui.speakers[beat.speaker] && (
-            <div
-              className="font-display-auto text-xs md:text-sm tracking-[0.18em] mb-2 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]"
-              style={{ color: speakerColor(beat.speaker) }}
-            >
-              {ui.speakers[beat.speaker]}
-            </div>
-          )}
-          <p className="text-base sm:text-lg md:text-xl leading-relaxed text-[#f5efe2] min-h-[2.8em] drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]">
-            {cutscene.visibleText}
-            {!cutscene.complete && (
-              <span className="inline-block w-1.5 h-5 bg-[#efe4ce] align-middle ms-1 animate-caret" />
+      {/* Bottom crafted dialogue box + letterbox bar */}
+      <div className="relative z-10 flex flex-col items-center animate-letterbox-bottom">
+        {/* Crafted Ornate Dialogue Box */}
+        <div className="w-full max-w-3xl px-4 md:px-6 pb-3 md:pb-4">
+          <div
+            className="relative flex items-end gap-4 px-5 py-4 md:px-6 md:py-5 border animate-subtle-in"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(11, 14, 21, 0.9) 0%, rgba(6, 8, 12, 0.96) 100%)',
+              borderColor: `${accent}55`,
+              boxShadow: '0 12px 38px rgba(0,0,0,0.68)',
+            }}
+          >
+            {/* Subtle corner brackets */}
+            <span
+              className="absolute top-0 start-0 w-3 h-3 border-t-2 border-s-2 pointer-events-none"
+              style={{ borderColor: accent }}
+            />
+            <span
+              className="absolute top-0 end-0 w-3 h-3 border-t-2 border-e-2 pointer-events-none"
+              style={{ borderColor: accent }}
+            />
+            <span
+              className="absolute bottom-0 start-0 w-3 h-3 border-b-2 border-s-2 pointer-events-none"
+              style={{ borderColor: accent }}
+            />
+            <span
+              className="absolute bottom-0 end-0 w-3 h-3 border-b-2 border-e-2 pointer-events-none"
+              style={{ borderColor: accent }}
+            />
+
+            {/* Real Character Portrait Badge */}
+            {portraitUrl && (
+              <div
+                className="hidden sm:flex shrink-0 w-16 h-16 md:w-20 md:h-20 items-end justify-center overflow-hidden border"
+                style={{
+                  borderColor: `${accent}66`,
+                  background:
+                    'radial-gradient(circle at center, rgba(255,255,255,0.08) 0%, rgba(5,7,11,0.9) 100%)',
+                }}
+              >
+                <img
+                  src={portraitUrl}
+                  alt=""
+                  className="w-full h-full object-contain game-canvas-pixel"
+                  style={{ transform: isRtl ? 'scaleX(-1)' : undefined }}
+                />
+              </div>
             )}
-          </p>
+
+            <div className="flex-1 min-w-0">
+              {ui.speakers[beat.speaker] && (
+                <div className="flex items-center gap-2 mb-1.5">
+                  <span
+                    className="font-display-auto text-xs md:text-sm font-semibold tracking-[0.14em]"
+                    style={{ color: accent }}
+                  >
+                    {ui.speakers[beat.speaker]}
+                  </span>
+                  <span
+                    className="flex-1 h-px opacity-30"
+                    style={{ backgroundColor: accent }}
+                  />
+                </div>
+              )}
+              <p className="text-base sm:text-lg md:text-xl leading-relaxed text-[#f7f1e4] min-h-[2.6em]">
+                {cutscene.visibleText}
+                {!cutscene.complete && (
+                  <span
+                    className="inline-block w-1.5 h-5 align-middle ms-1 animate-caret"
+                    style={{ backgroundColor: accent }}
+                  />
+                )}
+              </p>
+            </div>
+          </div>
         </div>
 
+        {/* Footer controls bar */}
         <div
-          className="w-full h-14 md:h-16 bg-[#050608] border-t border-[#dfd4bd]/12 flex items-center justify-between px-5 md:px-10"
+          className="w-full h-12 md:h-14 bg-[#050608]/96 border-t border-[#e8dcc2]/15 flex items-center justify-between px-5 md:px-10"
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Progress dots */}
           <div className="flex items-center gap-2" aria-hidden="true">
             {cutscene.beats.map((_, idx) => (
               <span
@@ -182,9 +263,9 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
                   width: idx === cutscene.beatIndex ? '26px' : '8px',
                   backgroundColor:
                     idx === cutscene.beatIndex
-                      ? '#ecd7aa'
+                      ? accent
                       : idx < cutscene.beatIndex
-                      ? 'rgba(236, 215, 170, 0.5)'
+                      ? `${accent}70`
                       : 'rgba(214, 207, 194, 0.22)',
                 }}
               />
@@ -195,7 +276,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
             type="button"
             data-testid="cutscene-next-btn"
             onClick={onAdvance}
-            className="flex items-center gap-1.5 px-4 py-1.5 text-xs md:text-sm tracking-[0.14em] text-[#111319] bg-[#e9d8b5] hover:bg-[#f4e7cb] transition-colors cursor-pointer font-medium"
+            className="flex items-center gap-1.5 px-4 py-1.5 text-xs md:text-sm tracking-[0.12em] text-[#101319] bg-[#ecd9b4] hover:bg-[#f7e9cb] transition-colors cursor-pointer font-semibold"
           >
             <span>{ui.cutsceneNext}</span>
             {isRtl ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}

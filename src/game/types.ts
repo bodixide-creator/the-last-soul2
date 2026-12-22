@@ -248,14 +248,43 @@ export interface CutsceneTriggerDef {
   triggerX: number;
 }
 
+export type CutsceneActorPose =
+  | 'idle'
+  | 'walk'
+  | 'reach'
+  | 'comfort'
+  | 'kneel'
+  | 'lookUp'
+  | 'wave'
+  | 'heart'
+  | 'sit';
+
+export interface CutsceneActorState {
+  character: 'hero' | 'mother' | 'love';
+  /** Offset relative to cutscene stage center X */
+  offsetX: number;
+  /** Offset relative to stage floor Y (0 = standing on floor) */
+  offsetY?: number;
+  facing: 1 | -1;
+  pose: CutsceneActorPose;
+  alpha?: number;
+  /** If true, character smoothly walks from previous beat position to this offsetX */
+  moveSpeed?: number;
+}
+
 export interface CutsceneBeat {
-  image: string;
+  /** Optional fallback image path (used in tests/metadata only, live scenes render directly in-world!) */
+  image?: string;
   effect: 'rain' | 'embers' | 'dust' | 'dawn' | 'none';
   mood: 'melancholy' | 'hope' | 'dawn' | 'tension';
-  zoomFrom: number;
-  zoomTo: number;
-  panXFrom?: number;
-  panXTo?: number;
+  /** Live camera zoom multiplier (1.0 normal, 1.15–1.35 cinematic close-up) */
+  camZoom: number;
+  /** Camera horizontal bias relative to cutscene anchor X */
+  camOffsetX?: number;
+  /** Optional past-memory warm/sepia/cool atmospheric wash */
+  memoryTint?: 'none' | 'pastWarm' | 'pastRain' | 'hopeDawn';
+  /** Live actors animated using real game sprite sheets */
+  actors: CutsceneActorState[];
   speaker: SpeakerId;
   en: string;
   ar: string;
@@ -266,6 +295,7 @@ export interface CutsceneDef {
   id: string;
   titleEn: string;
   titleAr: string;
+  isMemoryFlashback?: boolean;
   beats: CutsceneBeat[];
 }
 
@@ -273,12 +303,34 @@ export interface ActiveCutsceneState {
   cutsceneId: string;
   titleEn: string;
   titleAr: string;
+  isMemoryFlashback?: boolean;
   beats: CutsceneBeat[];
   beatIndex: number;
   charIndex: number;
   complete: boolean;
   fullText: string;
   visibleText: string;
+}
+
+export type ObstacleKind = 'pendulum' | 'spikes' | 'crusher' | 'movingPlatform' | 'crumbleBridge';
+
+export interface ObstacleDef {
+  id: string;
+  kind: ObstacleKind;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Travel distance (px) for moving platforms/crushers or arc width for pendulum */
+  range?: number;
+  /** Movement axis for moving platforms */
+  axis?: 'x' | 'y';
+  /** Cycle period in seconds */
+  period?: number;
+  /** Starting phase offset 0..1 */
+  phase?: number;
+  /** Contact damage when active */
+  damage?: number;
 }
 
 export interface BossDef {
@@ -324,6 +376,7 @@ export interface AreaDef {
   enemies: EnemySpawn[];
   ghosts: GhostEventDef[];
   cutscenes?: CutsceneTriggerDef[];
+  obstacles?: ObstacleDef[];
   boss?: BossDef;
   waterLevelY?: number;
   pitKillY: number;
@@ -450,6 +503,10 @@ export interface PlayerAnimState {
     | 'death'
     | 'getUp'
     | 'interact'
+    | 'pullLever'
+    | 'reachMemory'
+    | 'kindleBrazier'
+    | 'lookUp'
     | 'soulPulse'
     | 'climb';
   frame: number;

@@ -251,8 +251,9 @@ test('boss and enemy damage scale progressively and Boss 2 / Boss 4 are buffed',
   assert.ok(getAreaEnemyDamage('sentinel', 6) > getAreaEnemyDamage('sentinel', 2));
 });
 
-test('all story cutscenes have bilingual beats and valid image paths', () => {
+test('all story cutscenes have bilingual beats, live animated actors, and valid optional images', () => {
   const ids = Object.keys(CUTSCENES);
+  assert.ok(ids.includes('scene_woods_echo'));
   assert.ok(ids.includes('scene_mother_letter'));
   assert.ok(ids.includes('scene_call'));
   assert.ok(ids.includes('scene_comparison'));
@@ -260,15 +261,36 @@ test('all story cutscenes have bilingual beats and valid image paths', () => {
   assert.ok(ids.includes('scene_truth'));
   assert.ok(ids.includes('scene_rooftop'));
   assert.ok(ids.includes('scene_dawn'));
+  assert.equal(ids.length, 8);
   for (const id of ids) {
     const cs = CUTSCENES[id];
     assert.ok(cs.titleEn.trim() && cs.titleAr.trim(), `Missing title in cutscene ${id}`);
     assert.ok(cs.beats.length >= 2, `Cutscene ${id} should have multiple beats`);
     for (const beat of cs.beats) {
-      assert.ok(beat.image.startsWith('/src/assets/images/'), `Bad image path in ${id}`);
+      assert.ok(Array.isArray(beat.actors) && beat.actors.length >= 1, `Missing live actors in ${id}`);
+      assert.ok(beat.camZoom >= 1 && beat.camZoom <= 1.6, `Unexpected camZoom in ${id}`);
+      if (beat.image) {
+        assert.ok(beat.image.startsWith('/src/assets/images/'), `Bad image path in ${id}`);
+      }
       assert.ok(beat.en.trim() && beat.ar.trim(), `Missing beat text in ${id}`);
     }
   }
+});
+
+test('dynamic level obstacles stay within area bounds and have valid dimensions', () => {
+  let obstacleCount = 0;
+  for (const area of Object.values(AREAS)) {
+    for (const ob of area.obstacles ?? []) {
+      obstacleCount++;
+      assert.ok(ob.w > 0 && ob.h > 0, `Invalid obstacle size in ${area.id}/${ob.id}`);
+      assert.ok(ob.x >= 0 && ob.x < area.width, `Obstacle out of X bounds in ${area.id}/${ob.id}`);
+      assert.ok((ob.damage ?? 0) >= 0, `Negative obstacle damage in ${area.id}/${ob.id}`);
+      if (ob.period !== undefined) {
+        assert.ok(ob.period > 0.5, `Obstacle period too fast in ${area.id}/${ob.id}`);
+      }
+    }
+  }
+  assert.ok(obstacleCount >= 30, `Expected rich obstacle variety across campaign, got ${obstacleCount}`);
 });
 
 test('Arabic localization, dialogues, cutscenes, and memories stay in clear Modern Standard Arabic', () => {
