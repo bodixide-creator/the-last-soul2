@@ -1,0 +1,945 @@
+export type MusicThemeId =
+  | 'menu'
+  | 'prologue'
+  | 'woods'
+  | 'city'
+  | 'station'
+  | 'valley'
+  | 'swamp'
+  | 'fortress'
+  | 'rooftop'
+  | 'void'
+  | 'boss'
+  | 'boss_intense'
+  | 'mother'
+  | 'love'
+  | 'cutscene'
+  | 'ending'
+  | 'silence';
+
+export type InstrumentKind =
+  | 'musicBox'
+  | 'piano'
+  | 'lead'
+  | 'harp'
+  | 'organ'
+  | 'strings'
+  | 'choir'
+  | 'bass';
+
+export type DrumHit = 'K' | 'S' | 'H' | 'T' | 'C' | '.';
+
+export interface MusicVoiceTrack {
+  instrument: InstrumentKind;
+  gain: number;
+  /** Length must equal score.steps (note name like 'A4', '-' for rest, '_' for sustain/tie) */
+  steps: string[];
+  /** Optional octave shift in semitones */
+  detuneCents?: number;
+  /** Duration multiplier in step units (defaults to note tie length) */
+  sustainMult?: number;
+}
+
+export interface ChordSlot {
+  /** Step index where this chord begins */
+  step: number;
+  /** Notes played simultaneously as a warm pad/organ/choir chord */
+  notes: string[];
+  /** Length in steps */
+  len: number;
+}
+
+export interface ThemeScore {
+  id: MusicThemeId;
+  bpm: number;
+  /** Steps per quarter-note beat (e.g. 2 = eighth notes, 3 = triplets/waltz feel, 4 = sixteenth notes) */
+  stepsPerBeat: number;
+  /** Total steps per loop cycle */
+  steps: number;
+  /** Subtle swing amount (0 = straight, 0.08..0.16 = gentle human groove) */
+  swing?: number;
+  /** Cathedral reverb wet mix (0..1) */
+  reverbWet: number;
+  /** Global filter brightness cutoff for warm vintage character (Hz) */
+  warmthHz: number;
+  /** Primary chord pad/organ/choir layer */
+  chordInstrument: 'strings' | 'choir' | 'organ' | 'piano';
+  chordGain: number;
+  chords: ChordSlot[];
+  /** Melodic, counter-melodic, arpeggio, and bass tracks */
+  tracks: MusicVoiceTrack[];
+  /** Optional rhythmic drum string (length = steps, chars: K=kick, S=snare, H=hat, T=timpani, C=crash, .=rest) */
+  drums?: string;
+  drumGain?: number;
+}
+
+const NOTE_SEMITONES: Record<string, number> = {
+  C: 0,
+  D: 2,
+  E: 4,
+  F: 5,
+  G: 7,
+  A: 9,
+  B: 11,
+};
+
+/** Parses note strings like 'C4', 'F#3', 'Bb5' into MIDI numbers. Returns null for rests/invalid. */
+export function noteToMidi(note: string): number | null {
+  if (!note || note === '-' || note === '_' || note === '.') return null;
+  const m = /^([A-Ga-g])([#b]?)(-?\d)$/.exec(note.trim());
+  if (!m) return null;
+  const letter = m[1].toUpperCase();
+  const accidental = m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0;
+  const octave = parseInt(m[3], 10);
+  return (octave + 1) * 12 + NOTE_SEMITONES[letter] + accidental;
+}
+
+export function midiToFreq(midi: number): number {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+export function noteToFreq(note: string): number | null {
+  const midi = noteToMidi(note);
+  return midi === null ? null : midiToFreq(midi);
+}
+
+/** Splits a compact whitespace-delimited notation string into step tokens. */
+function seq(notation: string): string[] {
+  return notation
+    .trim()
+    .split(/\s+/)
+    .filter((tok) => tok.length > 0 && tok !== '|');
+}
+
+/** Repeats an arpeggio/ostinato motif cleanly to match chord lengths. */
+function chordsToArp(
+  chords: ChordSlot[],
+  totalSteps: number,
+  pattern: number[],
+  octaveShift = 12
+): string[] {
+  const out = new Array<string>(totalSteps).fill('-');
+  for (const ch of chords) {
+    if (ch.notes.length === 0) continue;
+    for (let i = 0; i < ch.len; i++) {
+      const idx = ch.step + i;
+      if (idx >= totalSteps) break;
+      const deg = pattern[i % pattern.length];
+      if (deg < 0) {
+        out[idx] = '-';
+        continue;
+      }
+      const baseNote = ch.notes[deg % ch.notes.length];
+      const midi = noteToMidi(baseNote);
+      if (midi === null) continue;
+      const extraOct = Math.floor(deg / ch.notes.length) * 12;
+      out[idx] = midiToNoteName(midi + octaveShift + extraOct);
+    }
+  }
+  return out;
+}
+
+const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+function midiToNoteName(midi: number): string {
+  const oct = Math.floor(midi / 12) - 1;
+  const pc = ((midi % 12) + 12) % 12;
+  return `${NAMES[pc]}${oct}`;
+}
+
+/** Builds a clean walking/root-fifth bass track synced to chord slots. */
+function buildBass(chords: ChordSlot[], totalSteps: number, pattern: 'sustained' | 'waltz' | 'march' | 'driving' | 'pulse'): string[] {
+  const out = new Array<string>(totalSteps).fill('-');
+  for (const ch of chords) {
+    const rootMidi = noteToMidi(ch.notes[0]);
+    if (rootMidi === null) continue;
+    const bassMidi = rootMidi >= 48 ? rootMidi - 12 : rootMidi;
+    const fifthMidi = bassMidi + 7;
+    const octMidi = bassMidi + 12;
+    const root = midiToNoteName(bassMidi);
+    const fifth = midiToNoteName(fifthMidi);
+    const oct = midiToNoteName(octMidi);
+
+    for (let i = 0; i < ch.len; i++) {
+      const idx = ch.step + i;
+      if (idx >= totalSteps) break;
+      if (pattern === 'sustained') {
+        out[idx] = i === 0 ? root : '_';
+      } else if (pattern === 'waltz') {
+        const m = i % 6;
+        out[idx] = m === 0 ? root : m === 2 ? fifth : m === 4 ? oct : '_';
+      } else if (pattern === 'pulse') {
+        const m = i % 4;
+        out[idx] = m === 0 ? root : m === 2 ? fifth : '-';
+      } else if (pattern === 'march') {
+        const m = i % 4;
+        out[idx] = m === 0 ? root : m === 1 ? '-' : m === 2 ? fifth : m === 3 ? oct : '-';
+      } else {
+        // Driving classic Castlevania / JRPG boss octave-gallop bass
+        const m = i % 4;
+        out[idx] = m === 0 ? root : m === 1 ? oct : m === 2 ? root : m === 3 ? fifth : root;
+      }
+    }
+  }
+  return out;
+}
+
+// ============================================================================
+// SIGNATURE LEITMOTIF: "KARIM'S MEMORY"
+// A haunting, yearning 3/4 waltz melody in A minor that blooms into C major
+// in the Ending. Written to stick in your memory like classic RPG themes.
+// ============================================================================
+
+const MENU_CHORDS: ChordSlot[] = [
+  // A section: Am -> Fmaj7 -> Dm7 -> E7 (6 steps/bar, 4 bars = 24)
+  { step: 0, notes: ['A2', 'E3', 'A3', 'C4'], len: 6 },
+  { step: 6, notes: ['F2', 'C3', 'F3', 'A3'], len: 6 },
+  { step: 12, notes: ['D3', 'A3', 'C4', 'F4'], len: 6 },
+  { step: 18, notes: ['E2', 'B2', 'E3', 'G#3'], len: 6 },
+  // B section: C -> G -> Fmaj7 -> E7 (24..47)
+  { step: 24, notes: ['C3', 'G3', 'C4', 'E4'], len: 6 },
+  { step: 30, notes: ['G2', 'D3', 'G3', 'B3'], len: 6 },
+  { step: 36, notes: ['F2', 'C3', 'E3', 'A3'], len: 6 },
+  { step: 42, notes: ['E2', 'B2', 'D3', 'G#3'], len: 6 },
+];
+
+const PROLOGUE_CHORDS: ChordSlot[] = [
+  { step: 0, notes: ['A2', 'E3', 'C4'], len: 8 },
+  { step: 8, notes: ['F2', 'C3', 'A3'], len: 8 },
+  { step: 16, notes: ['D2', 'A2', 'F3'], len: 8 },
+  { step: 24, notes: ['E2', 'B2', 'G#3'], len: 8 },
+];
+
+const WOODS_CHORDS: ChordSlot[] = [
+  // Mystical F minor fairy-tale forest (Greenpath / Zelda nostalgia)
+  { step: 0, notes: ['F2', 'C3', 'F3', 'Ab3'], len: 8 },
+  { step: 8, notes: ['Db3', 'Ab3', 'C4', 'F4'], len: 8 },
+  { step: 16, notes: ['Eb3', 'Bb3', 'Eb4', 'G4'], len: 8 },
+  { step: 24, notes: ['C3', 'G3', 'Bb3', 'E4'], len: 8 },
+  { step: 32, notes: ['F2', 'C3', 'Ab3', 'C4'], len: 8 },
+  { step: 40, notes: ['Bb2', 'F3', 'Ab3', 'Db4'], len: 8 },
+  { step: 48, notes: ['Ab2', 'Eb3', 'Ab3', 'C4'], len: 8 },
+  { step: 56, notes: ['C3', 'G3', 'C4', 'E4'], len: 8 },
+];
+
+const CITY_CHORDS: ChordSlot[] = [
+  // Rain-soaked ruined city in E minor (classic Castlevania sorrow)
+  { step: 0, notes: ['E2', 'B2', 'E3', 'G3'], len: 8 },
+  { step: 8, notes: ['C3', 'G3', 'B3', 'E4'], len: 8 },
+  { step: 16, notes: ['A2', 'E3', 'A3', 'C4'], len: 8 },
+  { step: 24, notes: ['B2', 'F#3', 'A3', 'D#4'], len: 8 },
+  { step: 32, notes: ['E2', 'B2', 'G3', 'B3'], len: 8 },
+  { step: 40, notes: ['D3', 'A3', 'D4', 'F#4'], len: 8 },
+  { step: 48, notes: ['C3', 'G3', 'C4', 'E4'], len: 8 },
+  { step: 56, notes: ['B2', 'F#3', 'B3', 'D#4'], len: 8 },
+];
+
+const STATION_CHORDS: ChordSlot[] = [
+  // Bittersweet midnight train waltz in A Dorian
+  { step: 0, notes: ['A2', 'E3', 'A3', 'C4'], len: 6 },
+  { step: 6, notes: ['D3', 'F#3', 'A3', 'C4'], len: 6 },
+  { step: 12, notes: ['G2', 'D3', 'G3', 'B3'], len: 6 },
+  { step: 18, notes: ['C3', 'E3', 'G3', 'B3'], len: 6 },
+  { step: 24, notes: ['F#2', 'A2', 'C3', 'E3'], len: 6 },
+  { step: 30, notes: ['B2', 'F#3', 'A3', 'D#4'], len: 6 },
+  { step: 36, notes: ['E2', 'B2', 'E3', 'G3'], len: 6 },
+  { step: 42, notes: ['E2', 'B2', 'D3', 'G#3'], len: 6 },
+];
+
+const VALLEY_CHORDS: ChordSlot[] = [
+  // Wide windswept elegy in Bb minor
+  { step: 0, notes: ['Bb2', 'F3', 'Bb3', 'Db4'], len: 8 },
+  { step: 8, notes: ['Gb2', 'Db3', 'Gb3', 'Bb3'], len: 8 },
+  { step: 16, notes: ['Ab2', 'Eb3', 'Ab3', 'C4'], len: 8 },
+  { step: 24, notes: ['F2', 'C3', 'F3', 'A3'], len: 8 },
+  { step: 32, notes: ['Db3', 'Ab3', 'Db4', 'F4'], len: 8 },
+  { step: 40, notes: ['Eb3', 'Bb3', 'Eb4', 'Gb4'], len: 8 },
+  { step: 48, notes: ['Gb2', 'Db3', 'Bb3', 'Db4'], len: 8 },
+  { step: 56, notes: ['F2', 'C3', 'Eb3', 'A3'], len: 8 },
+];
+
+const SWAMP_CHORDS: ChordSlot[] = [
+  // Haunted lantern bog in D minor
+  { step: 0, notes: ['D2', 'A2', 'D3', 'F3'], len: 8 },
+  { step: 8, notes: ['Bb2', 'F3', 'A3', 'D4'], len: 8 },
+  { step: 16, notes: ['G2', 'D3', 'G3', 'Bb3'], len: 8 },
+  { step: 24, notes: ['A2', 'E3', 'G3', 'C#4'], len: 8 },
+  { step: 32, notes: ['D2', 'A2', 'F3', 'A3'], len: 8 },
+  { step: 40, notes: ['C3', 'G3', 'Bb3', 'E4'], len: 8 },
+  { step: 48, notes: ['Bb2', 'F3', 'Bb3', 'D4'], len: 8 },
+  { step: 56, notes: ['A2', 'E3', 'A3', 'C#4'], len: 8 },
+];
+
+const FORTRESS_CHORDS: ChordSlot[] = [
+  // Gothic organ march in C minor (Castlevania cathedral drama)
+  { step: 0, notes: ['C2', 'G2', 'C3', 'Eb3'], len: 8 },
+  { step: 8, notes: ['Ab2', 'Eb3', 'Ab3', 'C4'], len: 8 },
+  { step: 16, notes: ['F2', 'C3', 'F3', 'Ab3'], len: 8 },
+  { step: 24, notes: ['G2', 'D3', 'G3', 'B3'], len: 8 },
+  { step: 32, notes: ['C2', 'G2', 'Eb3', 'G3'], len: 8 },
+  { step: 40, notes: ['Bb2', 'F3', 'Bb3', 'D4'], len: 8 },
+  { step: 48, notes: ['Ab2', 'Eb3', 'C4', 'Eb4'], len: 8 },
+  { step: 56, notes: ['G2', 'D3', 'F3', 'B3'], len: 8 },
+];
+
+const ROOFTOP_CHORDS: ChordSlot[] = [
+  // Golden dawn over the city (hopeful C major / A minor lift)
+  { step: 0, notes: ['F2', 'C3', 'A3', 'E4'], len: 8 },
+  { step: 8, notes: ['G2', 'D3', 'B3', 'D4'], len: 8 },
+  { step: 16, notes: ['E2', 'B2', 'G3', 'D4'], len: 8 },
+  { step: 24, notes: ['A2', 'E3', 'C4', 'E4'], len: 8 },
+  { step: 32, notes: ['F2', 'C3', 'A3', 'C4'], len: 8 },
+  { step: 40, notes: ['D2', 'A2', 'F3', 'C4'], len: 8 },
+  { step: 48, notes: ['G2', 'D3', 'B3', 'F4'], len: 8 },
+  { step: 56, notes: ['C3', 'G3', 'E4', 'G4'], len: 8 },
+];
+
+const VOID_CHORDS: ChordSlot[] = [
+  // Fractured silent void in B minor
+  { step: 0, notes: ['B2', 'F#3', 'D4'], len: 8 },
+  { step: 8, notes: ['G2', 'D3', 'B3'], len: 8 },
+  { step: 16, notes: ['E2', 'B2', 'G3'], len: 8 },
+  { step: 24, notes: ['F#2', 'C#3', 'A#3'], len: 8 },
+];
+
+const BOSS_CHORDS: ChordSlot[] = [
+  // Dramatic gothic A Harmonic Minor anthem
+  { step: 0, notes: ['A2', 'E3', 'A3', 'C4'], len: 8 },
+  { step: 8, notes: ['F2', 'C3', 'F3', 'A3'], len: 8 },
+  { step: 16, notes: ['D3', 'A3', 'D4', 'F4'], len: 8 },
+  { step: 24, notes: ['E2', 'B2', 'E3', 'G#3'], len: 8 },
+  { step: 32, notes: ['A2', 'E3', 'C4', 'E4'], len: 8 },
+  { step: 40, notes: ['G2', 'D3', 'G3', 'B3'], len: 8 },
+  { step: 48, notes: ['F2', 'C3', 'F3', 'A3'], len: 8 },
+  { step: 56, notes: ['E2', 'B2', 'E3', 'G#3'], len: 8 },
+];
+
+const BOSS_INTENSE_CHORDS: ChordSlot[] = [
+  // Climactic E-Phrygian / A-minor final phase symphony
+  { step: 0, notes: ['A2', 'E3', 'A3', 'C4'], len: 8 },
+  { step: 8, notes: ['Bb2', 'F3', 'Bb3', 'D4'], len: 8 },
+  { step: 16, notes: ['C3', 'G3', 'C4', 'E4'], len: 8 },
+  { step: 24, notes: ['E2', 'B2', 'E3', 'G#3'], len: 8 },
+  { step: 32, notes: ['F2', 'C3', 'F3', 'A3'], len: 8 },
+  { step: 40, notes: ['D3', 'A3', 'D4', 'F4'], len: 8 },
+  { step: 48, notes: ['B2', 'F3', 'B3', 'D4'], len: 8 },
+  { step: 56, notes: ['E2', 'B2', 'D3', 'G#3'], len: 8 },
+];
+
+const MOTHER_CHORDS: ChordSlot[] = [
+  // Tender comforting lullaby in C major / A minor
+  { step: 0, notes: ['C3', 'G3', 'E4'], len: 6 },
+  { step: 6, notes: ['A2', 'E3', 'C4'], len: 6 },
+  { step: 12, notes: ['F2', 'C3', 'A3'], len: 6 },
+  { step: 18, notes: ['G2', 'D3', 'B3'], len: 6 },
+  { step: 24, notes: ['C3', 'G3', 'E4'], len: 6 },
+  { step: 30, notes: ['E2', 'B2', 'G3'], len: 6 },
+  { step: 36, notes: ['F2', 'C3', 'A3'], len: 6 },
+  { step: 42, notes: ['G2', 'D3', 'B3'], len: 6 },
+];
+
+const LOVE_CHORDS: ChordSlot[] = [
+  // Bittersweet romantic promise in D minor -> F major
+  { step: 0, notes: ['D3', 'A3', 'F4'], len: 6 },
+  { step: 6, notes: ['Bb2', 'F3', 'D4'], len: 6 },
+  { step: 12, notes: ['F2', 'C3', 'A3'], len: 6 },
+  { step: 18, notes: ['C3', 'G3', 'E4'], len: 6 },
+  { step: 24, notes: ['G2', 'D3', 'Bb3'], len: 6 },
+  { step: 30, notes: ['D3', 'A3', 'F4'], len: 6 },
+  { step: 36, notes: ['Bb2', 'F3', 'D4'], len: 6 },
+  { step: 42, notes: ['A2', 'E3', 'C#4'], len: 6 },
+];
+
+const CUTSCENE_CHORDS: ChordSlot[] = [
+  { step: 0, notes: ['A2', 'E3', 'C4', 'G4'], len: 8 },
+  { step: 8, notes: ['F2', 'C3', 'A3', 'E4'], len: 8 },
+  { step: 16, notes: ['C3', 'G3', 'E4', 'B4'], len: 8 },
+  { step: 24, notes: ['G2', 'D3', 'B3', 'D4'], len: 8 },
+];
+
+const ENDING_CHORDS: ChordSlot[] = [
+  // Luminous dawn rebirth in C major — leitmotif resolves in pure light!
+  { step: 0, notes: ['C3', 'G3', 'C4', 'E4'], len: 8 },
+  { step: 8, notes: ['G2', 'D3', 'B3', 'D4'], len: 8 },
+  { step: 16, notes: ['A2', 'E3', 'C4', 'E4'], len: 8 },
+  { step: 24, notes: ['F2', 'C3', 'A3', 'C4'], len: 8 },
+  { step: 32, notes: ['C3', 'G3', 'E4', 'G4'], len: 8 },
+  { step: 40, notes: ['E2', 'B2', 'G3', 'D4'], len: 8 },
+  { step: 48, notes: ['F2', 'C3', 'A3', 'E4'], len: 8 },
+  { step: 56, notes: ['G2', 'D3', 'G3', 'B3'], len: 8 },
+];
+
+export const SOUNDTRACK_SCORES: Record<MusicThemeId, ThemeScore> = {
+  // === TITLE MENU: Unforgettable 3/4 Haunting Music-Box & Piano Waltz ===
+  menu: {
+    id: 'menu',
+    bpm: 84,
+    stepsPerBeat: 2,
+    steps: 48,
+    swing: 0.03,
+    reverbWet: 0.48,
+    warmthHz: 3200,
+    chordInstrument: 'strings',
+    chordGain: 0.068,
+    chords: MENU_CHORDS,
+    tracks: [
+      {
+        instrument: 'musicBox',
+        gain: 0.115,
+        steps: seq(
+          'E5 _ C5 B4 A4 _ | A4 _ B4 C5 B4 _ | D5 _ F5 E5 D5 _ | B4 _ _ _ - - | ' +
+          'E5 _ G5 F5 E5 _ | D5 _ B4 G4 B4 _ | C5 _ A4 E4 F4 _ | E4 _ _ _ - -'
+        ),
+      },
+      {
+        instrument: 'piano',
+        gain: 0.088,
+        steps: seq(
+          'E4 - A4 - C5 - | C4 - F4 - A4 - | D4 - F4 - A4 - | E4 - G#4 - B4 - | ' +
+          'C4 - E4 - G4 - | G3 - B3 - D4 - | F3 - A3 - C4 - | E3 - G#3 - B3 -'
+        ),
+      },
+      {
+        instrument: 'harp',
+        gain: 0.055,
+        steps: chordsToArp(MENU_CHORDS, 48, [0, 1, 2, 3, 2, 1], 12),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.11,
+        steps: buildBass(MENU_CHORDS, 48, 'waltz'),
+      },
+    ],
+  },
+
+  // === PROLOGUE: Quiet Rainy Upright Piano Nocturne ===
+  prologue: {
+    id: 'prologue',
+    bpm: 72,
+    stepsPerBeat: 2,
+    steps: 32,
+    reverbWet: 0.52,
+    warmthHz: 2400,
+    chordInstrument: 'strings',
+    chordGain: 0.058,
+    chords: PROLOGUE_CHORDS,
+    tracks: [
+      {
+        instrument: 'piano',
+        gain: 0.11,
+        steps: seq(
+          'E5 _ _ C5 B4 _ A4 _ | - - A4 _ B4 _ C5 _ | D5 _ _ A4 F4 _ _ - | B4 _ _ _ - - - -'
+        ),
+      },
+      {
+        instrument: 'musicBox',
+        gain: 0.06,
+        steps: seq(
+          '- - - - E6 _ - - | - - - - C6 _ - - | - - - - F6 _ - - | - - E6 _ B5 _ - -'
+        ),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.095,
+        steps: buildBass(PROLOGUE_CHORDS, 32, 'sustained'),
+      },
+    ],
+  },
+
+  // === WHISPERING WOODS: Mystical Harp & Flute Forest Elegy ===
+  woods: {
+    id: 'woods',
+    bpm: 94,
+    stepsPerBeat: 2,
+    steps: 64,
+    swing: 0.04,
+    reverbWet: 0.44,
+    warmthHz: 3100,
+    chordInstrument: 'strings',
+    chordGain: 0.065,
+    chords: WOODS_CHORDS,
+    drums: 'H...H...H...H...H...H...H...H...H...H...H...H...H...H...H...H..S',
+    drumGain: 0.065,
+    tracks: [
+      {
+        instrument: 'lead',
+        gain: 0.095,
+        steps: seq(
+          'C5 _ Ab4 Bb4 C5 _ F5 _ | Eb5 _ Db5 C5 Ab4 _ - - | G4 _ Bb4 Eb5 G5 _ F5 _ | E5 _ _ _ C5 _ - - | ' +
+          'Ab5 _ G5 F5 C5 _ Ab4 _ | Bb4 _ Db5 F5 Ab5 _ G5 _ | Eb5 _ C5 Ab4 C5 _ Eb5 _ | E5 _ _ _ - - - -'
+        ),
+      },
+      {
+        instrument: 'harp',
+        gain: 0.068,
+        steps: chordsToArp(WOODS_CHORDS, 64, [0, 2, 1, 3, 2, 3, 1, 2], 12),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.105,
+        steps: buildBass(WOODS_CHORDS, 64, 'pulse'),
+      },
+    ],
+  },
+
+  // === ASHEN CITY: Melancholic Gothic Ruins (Castlevania atmosphere) ===
+  city: {
+    id: 'city',
+    bpm: 102,
+    stepsPerBeat: 2,
+    steps: 64,
+    reverbWet: 0.42,
+    warmthHz: 3300,
+    chordInstrument: 'organ',
+    chordGain: 0.055,
+    chords: CITY_CHORDS,
+    drums: 'K...H...S...H...K...H...S...H..HK...H...S...H...K..KH...S...H.SS',
+    drumGain: 0.09,
+    tracks: [
+      {
+        instrument: 'lead',
+        gain: 0.1,
+        steps: seq(
+          'B4 _ E5 F#5 G5 _ F#5 E5 | E5 _ _ _ D5 _ C5 _ | C5 _ A4 B4 C5 _ E5 _ | D#5 _ _ _ B4 _ - - | ' +
+          'G5 _ F#5 E5 B4 _ G5 _ | F#5 _ A5 G5 F#5 _ D5 _ | E5 _ C5 B4 A4 _ E5 _ | D#5 _ F#5 _ B4 _ - -'
+        ),
+      },
+      {
+        instrument: 'piano',
+        gain: 0.07,
+        steps: chordsToArp(CITY_CHORDS, 64, [0, 2, 3, 2, 1, 2, 3, 1], 12),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.125,
+        steps: buildBass(CITY_CHORDS, 64, 'march'),
+      },
+    ],
+  },
+
+  // === MIDNIGHT STATION: Nostalgic Clockwork Waltz ===
+  station: {
+    id: 'station',
+    bpm: 88,
+    stepsPerBeat: 2,
+    steps: 48,
+    reverbWet: 0.46,
+    warmthHz: 3000,
+    chordInstrument: 'strings',
+    chordGain: 0.068,
+    chords: STATION_CHORDS,
+    drums: 'H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.H.S.',
+    drumGain: 0.055,
+    tracks: [
+      {
+        instrument: 'piano',
+        gain: 0.105,
+        steps: seq(
+          'E5 _ C5 B4 A4 _ | F#4 _ A4 C5 B4 _ | G4 _ B4 D5 G5 _ | E5 _ _ _ - - | ' +
+          'A5 _ G5 F#5 E5 _ | D#5 _ F#5 B4 A4 _ | G4 _ B4 E5 D5 _ | E5 _ _ _ - -'
+        ),
+      },
+      {
+        instrument: 'musicBox',
+        gain: 0.065,
+        steps: chordsToArp(STATION_CHORDS, 48, [3, 2, 1, 2, 3, 2], 12),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.11,
+        steps: buildBass(STATION_CHORDS, 48, 'waltz'),
+      },
+    ],
+  },
+
+  // === ECHOING VALLEY: Sweeping Heroic Elegy ===
+  valley: {
+    id: 'valley',
+    bpm: 98,
+    stepsPerBeat: 2,
+    steps: 64,
+    reverbWet: 0.48,
+    warmthHz: 3400,
+    chordInstrument: 'choir',
+    chordGain: 0.068,
+    chords: VALLEY_CHORDS,
+    drums: 'T...H...T...H...T...H...T..HH...T...H...T...H...T...H...S..TS.S.',
+    drumGain: 0.095,
+    tracks: [
+      {
+        instrument: 'lead',
+        gain: 0.105,
+        steps: seq(
+          'F5 _ _ Eb5 Db5 _ C5 _ | Bb4 _ _ _ Db5 _ Eb5 _ | C5 _ _ Ab4 C5 _ Eb5 _ | F5 _ _ _ - - - - | ' +
+          'Ab5 _ _ Gb5 F5 _ Eb5 _ | Gb5 _ _ F5 Eb5 _ Db5 _ | Bb4 _ _ Db5 F5 _ Db5 _ | C5 _ _ _ A4 _ - -'
+        ),
+      },
+      {
+        instrument: 'harp',
+        gain: 0.062,
+        steps: chordsToArp(VALLEY_CHORDS, 64, [0, 1, 2, 3, 2, 1, 3, 2], 12),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.12,
+        steps: buildBass(VALLEY_CHORDS, 64, 'march'),
+      },
+    ],
+  },
+
+  // === FOGGY SWAMP: Eerie Lantern Reflections ===
+  swamp: {
+    id: 'swamp',
+    bpm: 80,
+    stepsPerBeat: 2,
+    steps: 64,
+    reverbWet: 0.56,
+    warmthHz: 2300,
+    chordInstrument: 'strings',
+    chordGain: 0.062,
+    chords: SWAMP_CHORDS,
+    tracks: [
+      {
+        instrument: 'musicBox',
+        gain: 0.095,
+        steps: seq(
+          'A5 _ F5 _ E5 _ D5 _ | - - F5 _ A5 _ Bb5 _ | G5 _ Bb5 _ D6 _ Bb5 _ | A5 _ _ _ C#5 _ - - | ' +
+          'F5 _ E5 _ D5 _ A4 _ | Bb4 _ C5 _ E5 _ G5 _ | F5 _ D5 _ Bb4 _ D5 _ | C#5 _ _ _ - - - -'
+        ),
+      },
+      {
+        instrument: 'piano',
+        gain: 0.072,
+        steps: chordsToArp(SWAMP_CHORDS, 64, [0, -1, 2, -1, 3, -1, 1, -1], 12),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.115,
+        steps: buildBass(SWAMP_CHORDS, 64, 'sustained'),
+      },
+    ],
+  },
+
+  // === IRON FORTRESS: Imposing Gothic Pipe-Organ March ===
+  fortress: {
+    id: 'fortress',
+    bpm: 118,
+    stepsPerBeat: 2,
+    steps: 64,
+    reverbWet: 0.4,
+    warmthHz: 3700,
+    chordInstrument: 'organ',
+    chordGain: 0.078,
+    chords: FORTRESS_CHORDS,
+    drums: 'K.H.S.H.K.H.S.HHK.H.S.H.K.K.S.SCK.H.S.H.K.H.S.HHK.K.S.T.T.S.K.SS',
+    drumGain: 0.115,
+    tracks: [
+      {
+        instrument: 'lead',
+        gain: 0.105,
+        steps: seq(
+          'C5 _ Eb5 G5 G5 _ F5 Eb5 | Eb5 _ _ _ C5 _ Ab4 _ | F5 _ Ab5 C6 Bb5 _ Ab5 _ | G5 _ _ _ B4 _ D5 _ | ' +
+          'G5 _ Eb5 C5 G4 _ C5 _ | F5 _ D5 Bb4 F4 _ Bb4 _ | Ab5 _ G5 F5 Eb5 _ C5 _ | D5 _ G5 _ B4 _ - -'
+        ),
+      },
+      {
+        instrument: 'harp',
+        gain: 0.07,
+        steps: chordsToArp(FORTRESS_CHORDS, 64, [0, 3, 2, 1, 2, 3, 1, 2], 24),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.145,
+        steps: buildBass(FORTRESS_CHORDS, 64, 'driving'),
+      },
+    ],
+  },
+
+  // === DAWN ROOFTOP: Bittersweet Horizon Rising ===
+  rooftop: {
+    id: 'rooftop',
+    bpm: 90,
+    stepsPerBeat: 2,
+    steps: 64,
+    reverbWet: 0.5,
+    warmthHz: 3900,
+    chordInstrument: 'choir',
+    chordGain: 0.072,
+    chords: ROOFTOP_CHORDS,
+    tracks: [
+      {
+        instrument: 'piano',
+        gain: 0.105,
+        steps: seq(
+          'C5 _ E5 A5 G5 _ E5 _ | D5 _ _ _ B4 _ D5 _ | E5 _ G5 B5 A5 _ G5 _ | E5 _ _ _ C5 _ - - | ' +
+          'A5 _ G5 F5 C5 _ F5 _ | F5 _ E5 D5 A4 _ D5 _ | D5 _ F5 A5 G5 _ F5 _ | E5 _ _ _ G5 _ - -'
+        ),
+      },
+      {
+        instrument: 'musicBox',
+        gain: 0.068,
+        steps: chordsToArp(ROOFTOP_CHORDS, 64, [0, 2, 3, 1, 2, 3, 2, 1], 12),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.105,
+        steps: buildBass(ROOFTOP_CHORDS, 64, 'pulse'),
+      },
+    ],
+  },
+
+  // === THE VOID: Fractured Echoes in Space ===
+  void: {
+    id: 'void',
+    bpm: 76,
+    stepsPerBeat: 2,
+    steps: 32,
+    reverbWet: 0.62,
+    warmthHz: 2600,
+    chordInstrument: 'choir',
+    chordGain: 0.068,
+    chords: VOID_CHORDS,
+    tracks: [
+      {
+        instrument: 'musicBox',
+        gain: 0.09,
+        steps: seq(
+          'F#5 _ D5 _ B4 _ - - | G5 _ D5 _ B4 _ - - | E5 _ B4 _ G4 _ - - | F#5 _ C#5 _ A#4 _ - -'
+        ),
+      },
+      {
+        instrument: 'piano',
+        gain: 0.072,
+        steps: seq(
+          'B3 - - - F#4 - - - | G3 - - - D4 - - - | E3 - - - B3 - - - | F#3 - - - A#3 - - -'
+        ),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.1,
+        steps: buildBass(VOID_CHORDS, 32, 'sustained'),
+      },
+    ],
+  },
+
+  // === BOSS THEME: Unforgettable Classic Dark-Fantasy Battle Anthem! ===
+  boss: {
+    id: 'boss',
+    bpm: 138,
+    stepsPerBeat: 2,
+    steps: 64,
+    reverbWet: 0.34,
+    warmthHz: 4400,
+    chordInstrument: 'organ',
+    chordGain: 0.082,
+    chords: BOSS_CHORDS,
+    drums: 'CKHSSHHSKKHSSHHKCKHSSHHSKKHSSCSSCKHSSHHSKKHSSHHKK.K.S.S.T.T.K.SC',
+    drumGain: 0.135,
+    tracks: [
+      {
+        instrument: 'lead',
+        gain: 0.125,
+        steps: seq(
+          'E5 E5 F5 E5 C5 _ A4 _ | A5 _ G#5 A5 F5 _ C5 _ | D5 D5 E5 F5 A5 _ F5 _ | E5 _ D#5 E5 B4 _ G#4 _ | ' +
+          'A5 _ E5 C5 A4 _ C5 E5 | G5 _ D5 B4 G4 _ B4 D5 | F5 _ C5 A4 F4 _ A4 C5 | E5 _ G#5 _ B5 _ E5 _'
+        ),
+      },
+      {
+        instrument: 'harp',
+        gain: 0.075,
+        steps: chordsToArp(BOSS_CHORDS, 64, [0, 2, 1, 3, 0, 3, 2, 1], 24),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.155,
+        steps: buildBass(BOSS_CHORDS, 64, 'driving'),
+      },
+    ],
+  },
+
+  // === BOSS INTENSE (PHASE 2+): Climactic Final-Form Symphony ===
+  boss_intense: {
+    id: 'boss_intense',
+    bpm: 158,
+    stepsPerBeat: 2,
+    steps: 64,
+    reverbWet: 0.36,
+    warmthHz: 4800,
+    chordInstrument: 'choir',
+    chordGain: 0.095,
+    chords: BOSS_INTENSE_CHORDS,
+    drums: 'CKSKHSSKKKSHKSSCCKSKHSSKKKSHKSSCCKSKHSSKKKSHKSSKTKTTKKSSK.T.SSCC',
+    drumGain: 0.15,
+    tracks: [
+      {
+        instrument: 'lead',
+        gain: 0.135,
+        steps: seq(
+          'A5 A5 C6 B5 A5 _ E5 _ | Bb5 Bb5 D6 C6 Bb5 _ F5 _ | C6 _ B5 C6 E6 _ C6 _ | B5 _ A5 G#5 E5 _ B4 _ | ' +
+          'F5 A5 C6 F6 E6 _ D6 C6 | D6 _ C6 Bb5 A5 _ F5 _ | B5 _ D6 F6 E6 _ D6 _ | E6 _ _ _ G#5 _ B5 _'
+        ),
+      },
+      {
+        instrument: 'organ',
+        gain: 0.08,
+        steps: chordsToArp(BOSS_INTENSE_CHORDS, 64, [3, 2, 1, 3, 0, 2, 3, 1], 24),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.165,
+        steps: buildBass(BOSS_INTENSE_CHORDS, 64, 'driving'),
+      },
+    ],
+  },
+
+  // === MOTHER'S LULLABY: Tender, Warm Music-Box Waltz ===
+  mother: {
+    id: 'mother',
+    bpm: 82,
+    stepsPerBeat: 2,
+    steps: 48,
+    reverbWet: 0.54,
+    warmthHz: 3300,
+    chordInstrument: 'choir',
+    chordGain: 0.06,
+    chords: MOTHER_CHORDS,
+    tracks: [
+      {
+        instrument: 'musicBox',
+        gain: 0.115,
+        steps: seq(
+          'G5 _ E5 D5 C5 _ | C5 _ D5 E5 C5 _ | A5 _ G5 F5 E5 _ | D5 _ _ _ - - | ' +
+          'G5 _ E5 C5 E5 _ | G5 _ F#5 E5 B4 _ | A4 _ C5 F5 E5 _ | D5 _ _ _ - -'
+        ),
+      },
+      {
+        instrument: 'harp',
+        gain: 0.06,
+        steps: chordsToArp(MOTHER_CHORDS, 48, [0, 1, 2, 1, 2, 1], 12),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.095,
+        steps: buildBass(MOTHER_CHORDS, 48, 'waltz'),
+      },
+    ],
+  },
+
+  // === BELOVED'S PROMISE: Intimate, Romantic Felt Piano Waltz ===
+  love: {
+    id: 'love',
+    bpm: 78,
+    stepsPerBeat: 2,
+    steps: 48,
+    reverbWet: 0.55,
+    warmthHz: 3100,
+    chordInstrument: 'strings',
+    chordGain: 0.068,
+    chords: LOVE_CHORDS,
+    tracks: [
+      {
+        instrument: 'piano',
+        gain: 0.11,
+        steps: seq(
+          'A5 _ F5 E5 D5 _ | F5 _ D5 Bb4 F4 _ | C5 _ A4 G4 F4 _ | G4 _ _ _ - - | ' +
+          'Bb5 _ A5 G5 D5 _ | A5 _ F5 D5 A4 _ | Bb4 _ D5 G5 F5 _ | E5 _ _ _ C#5 _'
+        ),
+      },
+      {
+        instrument: 'musicBox',
+        gain: 0.062,
+        steps: chordsToArp(LOVE_CHORDS, 48, [2, 1, 0, 1, 2, 1], 12),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.098,
+        steps: buildBass(LOVE_CHORDS, 48, 'waltz'),
+      },
+    ],
+  },
+
+  // === CUTSCENE: Emotional Story Theme ===
+  cutscene: {
+    id: 'cutscene',
+    bpm: 76,
+    stepsPerBeat: 2,
+    steps: 32,
+    reverbWet: 0.54,
+    warmthHz: 3200,
+    chordInstrument: 'strings',
+    chordGain: 0.072,
+    chords: CUTSCENE_CHORDS,
+    tracks: [
+      {
+        instrument: 'piano',
+        gain: 0.105,
+        steps: seq(
+          'E5 _ C5 _ A4 _ G4 _ | A4 _ _ _ F4 _ E4 _ | G4 _ C5 _ E5 _ G5 _ | D5 _ _ _ B4 _ - -'
+        ),
+      },
+      {
+        instrument: 'musicBox',
+        gain: 0.065,
+        steps: chordsToArp(CUTSCENE_CHORDS, 32, [0, 2, 3, 2, 1, 2, 3, 2], 12),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.1,
+        steps: buildBass(CUTSCENE_CHORDS, 32, 'sustained'),
+      },
+    ],
+  },
+
+  // === ENDING: Luminous Dawn Resolution — Leitmotif Blooms in C Major! ===
+  ending: {
+    id: 'ending',
+    bpm: 86,
+    stepsPerBeat: 2,
+    steps: 64,
+    reverbWet: 0.56,
+    warmthHz: 4200,
+    chordInstrument: 'choir',
+    chordGain: 0.082,
+    chords: ENDING_CHORDS,
+    tracks: [
+      {
+        instrument: 'piano',
+        gain: 0.115,
+        steps: seq(
+          'E5 _ C5 D5 E5 _ G5 _ | G5 _ F#5 G5 D5 _ - - | E5 _ C5 B4 C5 _ E5 _ | A5 _ G5 F5 C5 _ - - | ' +
+          'G5 _ E5 G5 C6 _ B5 _ | G5 _ _ _ E5 _ D5 _ | C5 _ E5 A5 G5 _ E5 _ | D5 _ _ _ G5 _ - -'
+        ),
+      },
+      {
+        instrument: 'musicBox',
+        gain: 0.08,
+        steps: seq(
+          'G6 _ _ E6 - - - - | - - - - D6 _ - - | E6 _ _ C6 - - - - | - - - - A5 _ - - | ' +
+          'C6 _ _ G6 - - - - | - - - - B5 _ - - | A5 _ _ E6 - - - - | D6 _ _ _ - - - -'
+        ),
+      },
+      {
+        instrument: 'harp',
+        gain: 0.072,
+        steps: chordsToArp(ENDING_CHORDS, 64, [0, 1, 2, 3, 2, 3, 1, 2], 12),
+      },
+      {
+        instrument: 'bass',
+        gain: 0.11,
+        steps: buildBass(ENDING_CHORDS, 64, 'pulse'),
+      },
+    ],
+  },
+
+  silence: {
+    id: 'silence',
+    bpm: 60,
+    stepsPerBeat: 2,
+    steps: 8,
+    reverbWet: 0,
+    warmthHz: 1000,
+    chordInstrument: 'strings',
+    chordGain: 0,
+    chords: [],
+    tracks: [],
+  },
+};

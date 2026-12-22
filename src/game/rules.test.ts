@@ -42,6 +42,12 @@ import {
   clampTouchSlot,
   mergeTouchLayout,
 } from './touchLayout';
+import {
+  SOUNDTRACK_SCORES,
+  noteToFreq,
+  noteToMidi,
+  type MusicThemeId,
+} from './soundtrack';
 
 test('clampDt caps large frame hiccups and rejects negatives', () => {
   assert.equal(clampDt(0.016), 0.016);
@@ -719,6 +725,69 @@ test('boss arena locks retreat during fight, clamps player safely, and unlocks a
       `Area ${area.id} boss triggerX should be inside arenaMinX`
     );
   }
+});
+
+test('soundtrack compositions cover all themes with exact step counts and valid musical notes', () => {
+  assert.equal(noteToMidi('A4'), 69);
+  assert.equal(noteToMidi('C4'), 60);
+  assert.ok(Math.abs((noteToFreq('A4') ?? 0) - 440) < 0.01);
+  assert.equal(noteToMidi('-'), null);
+  assert.equal(noteToMidi('_'), null);
+
+  const expectedThemes: MusicThemeId[] = [
+    'menu',
+    'prologue',
+    'woods',
+    'city',
+    'station',
+    'valley',
+    'swamp',
+    'fortress',
+    'rooftop',
+    'void',
+    'boss',
+    'boss_intense',
+    'mother',
+    'love',
+    'cutscene',
+    'ending',
+    'silence',
+  ];
+  for (const id of expectedThemes) {
+    const score = SOUNDTRACK_SCORES[id];
+    assert.ok(score, `Missing score for ${id}`);
+    assert.ok(score.bpm > 0, `Invalid bpm for ${id}`);
+    if (id === 'silence') continue;
+    assert.ok(score.chords.length >= 4, `Theme ${id} should have rich chord progression`);
+    assert.ok(score.tracks.length >= 3, `Theme ${id} should layer melody, harmony, and bass`);
+    for (const ch of score.chords) {
+      assert.ok(ch.step >= 0 && ch.step < score.steps, `Chord out of range in ${id}`);
+      for (const n of ch.notes) {
+        assert.ok(noteToMidi(n) !== null, `Invalid chord note "${n}" in ${id}`);
+      }
+    }
+    for (const tr of score.tracks) {
+      assert.equal(
+        tr.steps.length,
+        score.steps,
+        `Track ${tr.instrument} in ${id} has ${tr.steps.length} steps, expected ${score.steps}`
+      );
+      for (const tok of tr.steps) {
+        if (tok === '-' || tok === '_' || tok === '.') continue;
+        assert.ok(noteToMidi(tok) !== null, `Invalid track note "${tok}" in ${id}/${tr.instrument}`);
+      }
+    }
+    if (score.drums) {
+      assert.equal(
+        score.drums.length,
+        score.steps,
+        `Drums in ${id} have ${score.drums.length} steps, expected ${score.steps}`
+      );
+    }
+  }
+  assert.ok((SOUNDTRACK_SCORES.boss.drums?.length ?? 0) === SOUNDTRACK_SCORES.boss.steps);
+  assert.ok((SOUNDTRACK_SCORES.boss_intense.drums?.length ?? 0) === SOUNDTRACK_SCORES.boss_intense.steps);
+  assert.ok(SOUNDTRACK_SCORES.boss_intense.bpm > SOUNDTRACK_SCORES.boss.bpm);
 });
 
 
