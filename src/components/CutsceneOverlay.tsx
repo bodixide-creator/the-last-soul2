@@ -36,7 +36,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
 
   const particles = useMemo(
     () =>
-      Array.from({ length: beat.effect === 'rain' ? 42 : 22 }).map((_, i) => ({
+      Array.from({ length: beat.effect === 'rain' ? 26 : 16 }).map((_, i) => ({
         id: i,
         left: `${(i * 19.7 + 3) % 100}%`,
         delay: `${(i * 0.23) % 2.4}s`,

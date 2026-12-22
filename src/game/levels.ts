@@ -379,6 +379,13 @@ export const AREAS: Record<AreaId, AreaDef> = {
         pose: 'idle',
       },
     ],
+    cutscenes: [
+      {
+        id: 'trig_scene_mother_letter',
+        cutsceneId: 'scene_mother_letter',
+        triggerX: 2820,
+      },
+    ],
     boss: {
       id: 'greed',
       spawnX: 5400,
@@ -451,7 +458,7 @@ export const AREAS: Record<AreaId, AreaDef> = {
         titleEn: 'Stuck Train Ticket',
         titleAr: 'تذكرة قطر منسية',
         textEn: 'Stamped 10:15 PM. You bought it planning to come back early—then stayed for one more shift.',
-        textAr: 'مختومة الساعة 10:15 بالليل. اشتريتها عشان ترجع بدري، بس فضلت في الشغل ساعة زيادة.',
+        textAr: 'مختومة عند الساعة 10:15 مساءً. اشتريتها لتعود مبكرًا، لكنك بقيت في العمل ساعة إضافية.',
       },
       {
         id: 'mem_station_2',
@@ -460,9 +467,9 @@ export const AREAS: Record<AreaId, AreaDef> = {
         y: 250,
         kind: 'letter',
         titleEn: 'Saved Draft',
-        titleAr: 'رسالة ممسوحة',
+        titleAr: 'رسالة غير مرسلة',
         textEn: 'You typed "I’m exhausted, can we talk?" three times, then deleted it so you wouldn’t sound weak.',
-        textAr: 'كتبت «أنا تعبان، ممكن نتكلم؟» تلات مرات، وبعدين مسحتها عشان متبانش ضعيف.',
+        textAr: 'كتبت «أنا متعب، هل يمكننا التحدث؟» ثلاث مرات، ثم مسحتها حتى لا تبدو ضعيفًا.',
       },
     ],
     enemies: [
@@ -745,6 +752,13 @@ export const AREAS: Record<AreaId, AreaDef> = {
         pose: 'idle',
       },
     ],
+    cutscenes: [
+      {
+        id: 'trig_scene_hospital_rain',
+        cutsceneId: 'scene_hospital_rain',
+        triggerX: 2920,
+      },
+    ],
     boss: {
       id: 'apathy',
       spawnX: 5560,
@@ -882,6 +896,13 @@ export const AREAS: Record<AreaId, AreaDef> = {
         pose: 'reach',
       },
     ],
+    cutscenes: [
+      {
+        id: 'trig_scene_truth',
+        cutsceneId: 'scene_truth',
+        triggerX: 4320,
+      },
+    ],
     boss: {
       id: 'wrath',
       spawnX: 5540,
@@ -950,7 +971,7 @@ export const AREAS: Record<AreaId, AreaDef> = {
         titleEn: 'First Coffee at 5 AM',
         titleAr: 'أول قهوة الفجر',
         textEn: 'Before the city wakes up, the air feels gentle again. You don’t owe yesterday another apology.',
-        textAr: 'قبل ما المدينة تصحى، الهوا بيرجع هادي. إنت مش مديون لإمبارح باعتذار تاني.',
+        textAr: 'قبل أن تستيقظ المدينة، يعود الهواء هادئًا. لست مدينًا للأمس باعتذار آخر.',
       },
       {
         id: 'mem_rooftop_2',
@@ -961,7 +982,7 @@ export const AREAS: Record<AreaId, AreaDef> = {
         titleEn: 'Unheard Voice Note',
         titleAr: 'رسالة صوتية دافئة',
         textEn: 'A friend left a short voice note: "You don’t have to explain everything. Just come sit with us."',
-        textAr: 'صاحبك سابلك فويس قصير: «مش لازم تشرح حاجة، تعالى بس اقعد معانا».',
+        textAr: 'ترك لك صديقك رسالة صوتية قصيرة: «لا حاجة لشرح أي شيء، تعال واجلس معنا فقط».',
       },
     ],
     enemies: [],

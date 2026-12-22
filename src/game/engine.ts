@@ -292,9 +292,20 @@ export class GameEngine {
   private introTimer = 0;
   private endingStage: 'room' | 'walk' | 'white' | 'eye' | 'quote' | 'title' = 'room';
   private endingTimer = 0;
+  private endingHudTimer = 0;
+  private lastEndingStage: string | null = null;
   private endingDialogueFired = false;
   private endingPartingFired = false;
   private endingDawnFired = false;
+
+  // Cached canvas gradients (avoid per-frame allocations)
+  private cachedSkyAreaId: AreaId | null = null;
+  private cachedSkyGrad: CanvasGradient | null = null;
+  private cachedTitleScrimGrad: CanvasGradient | null = null;
+  private cachedTitleScrimW = 0;
+  private cachedPrologueWallGrad: CanvasGradient | null = null;
+  private cachedPrologueFloorGrad: CanvasGradient | null = null;
+  private cachedProloguePoolGrad: CanvasGradient | null = null;
 
   // Input hub & PlayStation controller state
   private heldKeys: Set<string> = new Set();
@@ -1598,7 +1609,12 @@ export class GameEngine {
         this.endingTimer = 0;
       }
     }
-    this.pushHudSnapshot();
+    this.endingHudTimer += dt;
+    if (this.lastEndingStage !== this.endingStage || this.endingHudTimer >= 0.12) {
+      this.lastEndingStage = this.endingStage;
+      this.endingHudTimer = 0;
+      this.pushHudSnapshot();
+    }
   }
 
   private onGamepadConnected(e: GamepadEvent): void {
@@ -3135,7 +3151,13 @@ export class GameEngine {
     }
     const maxCamX = Math.max(0, this.area.width - vw);
     targetX = Math.max(0, Math.min(maxCamX, targetX));
-    this.camX = approach(this.camX, targetX, Math.max(60, Math.abs(targetX - this.camX) * 5.2) * dt);
+    const diff = targetX - this.camX;
+    if (Math.abs(diff) < 0.5) {
+      this.camX = targetX;
+    } else {
+      const t = 1 - Math.exp(-6.5 * dt);
+      this.camX += diff * t;
+    }
     this.camY = 0;
   }
 
@@ -3294,7 +3316,7 @@ export class GameEngine {
       ctx.fillStyle = this.endingStage === 'eye' ? '#07080b' : '#f4f6f8';
       ctx.fillRect(0, 0, vw, VIRTUAL_HEIGHT);
       if (this.endingStage === 'eye') {
-        const open = Math.sin(Math.min(Math.PI, (this.endingTimer / 3.8) * Math.PI));
+        const open = Math.sin(Math.min(Math.PI, (this.endingTimer / 3.4) * Math.PI));
         this.renderClosingEye(ctx, vw / 2, VIRTUAL_HEIGHT / 2, open);
       }
       ctx.restore();
@@ -3306,11 +3328,15 @@ export class GameEngine {
     const sx = shakeAmt > 0.1 ? (Math.random() * 2 - 1) * shakeAmt : 0;
     const sy = shakeAmt > 0.1 ? (Math.random() * 2 - 1) * shakeAmt : 0;
 
-    // 1. Sky gradient + Parallax generated backdrop
-    const sky = ctx.createLinearGradient(0, 0, 0, VIRTUAL_HEIGHT);
-    sky.addColorStop(0, this.area.palette.skyTop);
-    sky.addColorStop(1, this.area.palette.skyBottom);
-    ctx.fillStyle = sky;
+    // 1. Sky gradient (cached per area) + Parallax generated backdrop
+    if (!this.cachedSkyGrad || this.cachedSkyAreaId !== this.area.id) {
+      const sky = ctx.createLinearGradient(0, 0, 0, VIRTUAL_HEIGHT);
+      sky.addColorStop(0, this.area.palette.skyTop);
+      sky.addColorStop(1, this.area.palette.skyBottom);
+      this.cachedSkyGrad = sky;
+      this.cachedSkyAreaId = this.area.id;
+    }
+    ctx.fillStyle = this.cachedSkyGrad;
     ctx.fillRect(0, 0, vw, VIRTUAL_HEIGHT);
 
     if (this.area.backdropImage) {
@@ -3731,12 +3757,16 @@ export class GameEngine {
       ctx.drawImage(img, (vw - drawW) / 2 + drift, (vh - drawH) / 2, drawW, drawH);
     }
 
-    // Soft left calm scrim so bespoke title lockup & menu stay ultra legible
-    const scrim = ctx.createLinearGradient(0, 0, vw * 0.72, 0);
-    scrim.addColorStop(0, 'rgba(6, 7, 10, 0.82)');
-    scrim.addColorStop(0.55, 'rgba(6, 7, 10, 0.42)');
-    scrim.addColorStop(1, 'rgba(6, 7, 10, 0.08)');
-    ctx.fillStyle = scrim;
+    // Soft left calm scrim so bespoke title lockup & menu stay ultra legible (cached per width)
+    if (!this.cachedTitleScrimGrad || this.cachedTitleScrimW !== vw) {
+      const scrim = ctx.createLinearGradient(0, 0, vw * 0.72, 0);
+      scrim.addColorStop(0, 'rgba(6, 7, 10, 0.82)');
+      scrim.addColorStop(0.55, 'rgba(6, 7, 10, 0.42)');
+      scrim.addColorStop(1, 'rgba(6, 7, 10, 0.08)');
+      this.cachedTitleScrimGrad = scrim;
+      this.cachedTitleScrimW = vw;
+    }
+    ctx.fillStyle = this.cachedTitleScrimGrad;
     ctx.fillRect(0, 0, vw, vh);
 
     // Subtle ground ledge + idling hero silhouette on right side facing ruins
@@ -3838,12 +3868,15 @@ export class GameEngine {
 
   private renderPrologueRoomArchitecture(ctx: CanvasRenderingContext2D, roomW: number, roomH: number): void {
     const floorY = 554;
-    // Deep recessed gothic plaster wall backdrop
-    const wallG = ctx.createLinearGradient(0, 0, 0, floorY);
-    wallG.addColorStop(0, '#0d1016');
-    wallG.addColorStop(0.5, '#191f2b');
-    wallG.addColorStop(1, '#12161f');
-    ctx.fillStyle = wallG;
+    // Deep recessed gothic plaster wall backdrop (cached)
+    if (!this.cachedPrologueWallGrad) {
+      const wallG = ctx.createLinearGradient(0, 0, 0, floorY);
+      wallG.addColorStop(0, '#0d1016');
+      wallG.addColorStop(0.5, '#191f2b');
+      wallG.addColorStop(1, '#12161f');
+      this.cachedPrologueWallGrad = wallG;
+    }
+    ctx.fillStyle = this.cachedPrologueWallGrad;
     ctx.fillRect(0, 0, roomW, floorY);
 
     // Subtle striped aged damask wallpaper panels
@@ -3886,12 +3919,15 @@ export class GameEngine {
     ctx.fillStyle = '#47362b';
     ctx.fillRect(0, floorY - 14, roomW, 2);
 
-    // Hardwood floorboard deck with plank joints & moonlight reflection pools
-    const fg = ctx.createLinearGradient(0, floorY, 0, roomH);
-    fg.addColorStop(0, '#2e231c');
-    fg.addColorStop(0.28, '#231a15');
-    fg.addColorStop(1, '#120d0a');
-    ctx.fillStyle = fg;
+    // Hardwood floorboard deck with plank joints & moonlight reflection pools (cached)
+    if (!this.cachedPrologueFloorGrad) {
+      const fg = ctx.createLinearGradient(0, floorY, 0, roomH);
+      fg.addColorStop(0, '#2e231c');
+      fg.addColorStop(0.28, '#231a15');
+      fg.addColorStop(1, '#120d0a');
+      this.cachedPrologueFloorGrad = fg;
+    }
+    ctx.fillStyle = this.cachedPrologueFloorGrad;
     ctx.fillRect(0, floorY, roomW, roomH - floorY);
     for (let py = floorY + 20; py < roomH; py += 26) {
       ctx.fillStyle = 'rgba(0,0,0,0.4)';
@@ -3909,11 +3945,14 @@ export class GameEngine {
       ctx.stroke();
     }
 
-    // Pale moonlit pool cast on floorboards directly under window
-    const poolG = ctx.createRadialGradient(620, floorY + 34, 18, 620, floorY + 46, 220);
-    poolG.addColorStop(0, 'rgba(176, 204, 236, 0.22)');
-    poolG.addColorStop(1, 'rgba(176, 204, 236, 0)');
-    ctx.fillStyle = poolG;
+    // Pale moonlit pool cast on floorboards directly under window (cached)
+    if (!this.cachedProloguePoolGrad) {
+      const poolG = ctx.createRadialGradient(620, floorY + 34, 18, 620, floorY + 46, 220);
+      poolG.addColorStop(0, 'rgba(176, 204, 236, 0.22)');
+      poolG.addColorStop(1, 'rgba(176, 204, 236, 0)');
+      this.cachedProloguePoolGrad = poolG;
+    }
+    ctx.fillStyle = this.cachedProloguePoolGrad;
     ctx.beginPath();
     ctx.ellipse(620, floorY + 42, 220, 48, 0, 0, Math.PI * 2);
     ctx.fill();

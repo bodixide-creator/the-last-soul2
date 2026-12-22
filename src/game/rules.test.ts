@@ -253,8 +253,11 @@ test('boss and enemy damage scale progressively and Boss 2 / Boss 4 are buffed',
 
 test('all story cutscenes have bilingual beats and valid image paths', () => {
   const ids = Object.keys(CUTSCENES);
+  assert.ok(ids.includes('scene_mother_letter'));
   assert.ok(ids.includes('scene_call'));
   assert.ok(ids.includes('scene_comparison'));
+  assert.ok(ids.includes('scene_hospital_rain'));
+  assert.ok(ids.includes('scene_truth'));
   assert.ok(ids.includes('scene_rooftop'));
   assert.ok(ids.includes('scene_dawn'));
   for (const id of ids) {
@@ -264,6 +267,72 @@ test('all story cutscenes have bilingual beats and valid image paths', () => {
     for (const beat of cs.beats) {
       assert.ok(beat.image.startsWith('/src/assets/images/'), `Bad image path in ${id}`);
       assert.ok(beat.en.trim() && beat.ar.trim(), `Missing beat text in ${id}`);
+    }
+  }
+});
+
+test('Arabic localization, dialogues, cutscenes, and memories stay in clear Modern Standard Arabic', () => {
+  const colloquialTokens = [
+    'عشان',
+    'كده',
+    'أوي',
+    'محدش',
+    'إحنا',
+    'دلوقتي',
+    'مفيش',
+    'واحشني',
+    'أيوة',
+    'برافو',
+    'فويس',
+    'تلات',
+    'لسه',
+    'بتجري',
+    'بترن',
+    'هكلّمهم',
+    'متبانش',
+    'الهوا ',
+    'بصّيت',
+    'بتفرّج',
+    'أوضتي',
+    'بصحى',
+    'تاني',
+    'الدوشة',
+    'إمتى',
+    'برضه',
+    'تليفونك',
+    'بزعق',
+    'متعترفش',
+    'استخبّى',
+    'متقفلش',
+    'وحشتوني',
+    'ماشي',
+    'مش ',
+  ];
+
+  const arTexts: Array<{ label: string; text: string }> = [];
+  for (const [k, v] of Object.entries(UI_STRINGS.ar)) {
+    if (typeof v === 'string') arTexts.push({ label: `UI_STRINGS.ar.${k}`, text: v });
+  }
+  for (const [id, info] of Object.entries(UI_STRINGS.ar.areas)) {
+    arTexts.push({ label: `area.${id}`, text: `${info.name} ${info.concept}` });
+  }
+  for (const [id, lines] of Object.entries(DIALOGUES)) {
+    lines.forEach((line, i) => arTexts.push({ label: `DIALOGUES.${id}[${i}]`, text: line.ar }));
+  }
+  for (const [id, cs] of Object.entries(CUTSCENES)) {
+    arTexts.push({ label: `CUTSCENES.${id}.title`, text: cs.titleAr });
+    cs.beats.forEach((b, i) => arTexts.push({ label: `CUTSCENES.${id}.beats[${i}]`, text: b.ar }));
+  }
+  for (const mem of ALL_MEMORIES) {
+    arTexts.push({ label: `MEM.${mem.id}`, text: `${mem.titleAr} ${mem.textAr}` });
+  }
+
+  for (const entry of arTexts) {
+    for (const token of colloquialTokens) {
+      assert.ok(
+        !entry.text.includes(token),
+        `Found colloquial token "${token}" in ${entry.label}: ${entry.text}`
+      );
     }
   }
 });
