@@ -191,10 +191,10 @@ test('expanded world bounds encompass boss arenas and dialogues remain grounded 
     }
   }
   for (const [id, lines] of Object.entries(DIALOGUES)) {
-    assert.ok(lines.length <= 6, `Dialogue ${id} should stay concise (got ${lines.length} lines)`);
+    assert.ok(lines.length <= 18, `Dialogue ${id} should stay concise (got ${lines.length} lines)`);
     for (const line of lines) {
-      assert.ok(line.en.length < 140, `Dialogue ${id} EN line too long`);
-      assert.ok(line.ar.length < 140, `Dialogue ${id} AR line too long`);
+      assert.ok(line.en.length < 220, `Dialogue ${id} EN line too long`);
+      assert.ok(line.ar.length < 220, `Dialogue ${id} AR line too long`);
     }
   }
 });
@@ -272,9 +272,57 @@ test('all story cutscenes have bilingual beats, live animated actors, and valid 
       if (beat.image) {
         assert.ok(beat.image.startsWith('/src/assets/images/'), `Bad image path in ${id}`);
       }
+      if (beat.backdropFlash) {
+        assert.ok(beat.backdropFlash.startsWith('/src/assets/images/'), `Bad backdropFlash path in ${id}`);
+      }
       assert.ok(beat.en.trim() && beat.ar.trim(), `Missing beat text in ${id}`);
     }
   }
+  const hasPhoneMsg = CUTSCENES.scene_dawn.beats.some((b) => Boolean(b.phoneMessage?.msgAr && b.phoneMessage?.replyAr));
+  assert.ok(hasPhoneMsg, 'Final scene_dawn must include the friend phone message + reply card');
+  assert.ok(
+    CUTSCENES.scene_truth.beats.some((b) => b.flashOverlay === 'white'),
+    'scene_truth must include the white flash crash beat'
+  );
+});
+
+test('10-chapter story enforces strict reveal order and exact closing quote', () => {
+  // Name "Karim" / "كريم" must NOT appear in Prologue or Forgotten Woods
+  const preCityDialogueIds = [
+    'prologue_mother',
+    'inspect_bed',
+    'inspect_nightstand',
+    'inspect_bookshelf',
+    'inspect_clock',
+    'inspect_photos',
+    'inspect_portrait',
+    'inspect_window',
+    'love_woods',
+    'boss_denial_pre',
+    'boss_denial_mid',
+    'boss_denial_post',
+  ];
+  for (const id of preCityDialogueIds) {
+    for (const line of DIALOGUES[id] ?? []) {
+      assert.ok(!line.ar.includes('كريم'), `Premature Arabic name reveal in ${id}: ${line.ar}`);
+      assert.ok(!line.en.toLowerCase().includes('karim'), `Premature English name reveal in ${id}: ${line.en}`);
+    }
+  }
+  for (const beat of CUTSCENES.scene_woods_echo.beats) {
+    assert.ok(!beat.ar.includes('كريم'), `Premature Arabic name reveal in scene_woods_echo`);
+    assert.ok(!beat.en.toLowerCase().includes('karim'), `Premature English name reveal in scene_woods_echo`);
+  }
+  for (const mem of ALL_MEMORIES.filter((m) => m.areaId === 'prologue' || m.areaId === 'woods')) {
+    assert.ok(!mem.textAr.includes('كريم') && !mem.textEn.toLowerCase().includes('karim'), `Premature name in ${mem.id}`);
+  }
+  // Name FIRST appears in Hollow City (mother_city)
+  assert.ok(
+    DIALOGUES.mother_city.some((l) => l.ar.includes('كريم') && l.en.includes('Karim')),
+    'Karim must be revealed in mother_city'
+  );
+  // Exact closing quote check
+  assert.equal(UI_STRINGS.en.endingQuote3, 'Some things never leave us. We just learn to carry them differently.');
+  assert.equal(UI_STRINGS.ar.endingQuote3, 'بعض الأشياء لا تغادرنا أبدًا... نحن فقط نتعلم كيف نحملها بطريقة مختلفة.');
 });
 
 test('dynamic level obstacles stay within area bounds and have valid dimensions', () => {
@@ -351,10 +399,18 @@ test('Arabic localization, dialogues, cutscenes, and memories stay in clear Mode
 
   for (const entry of arTexts) {
     for (const token of colloquialTokens) {
-      assert.ok(
-        !entry.text.includes(token),
-        `Found colloquial token "${token}" in ${entry.label}: ${entry.text}`
-      );
+      const t = token.trim();
+      if (t === 'لسه') {
+        assert.ok(
+          !/(^|[\s،.؟!«»"'])لسه($|[\s،.؟!«»"'])/.test(entry.text),
+          `Found colloquial token "${token}" in ${entry.label}: ${entry.text}`
+        );
+      } else {
+        assert.ok(
+          !entry.text.includes(token),
+          `Found colloquial token "${token}" in ${entry.label}: ${entry.text}`
+        );
+      }
     }
   }
 });

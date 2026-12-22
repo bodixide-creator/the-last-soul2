@@ -986,9 +986,10 @@ export class GameEngine {
     this.setMode('dialogue');
   }
 
-  private playCutsceneCue(cue?: 'phone' | 'train' | 'dawn' | 'ghost' | 'none'): void {
+  private playCutsceneCue(cue?: 'phone' | 'train' | 'brake' | 'dawn' | 'ghost' | 'none'): void {
     if (cue === 'phone') this.audio.playPhoneChime();
     else if (cue === 'train') this.audio.playTrainHorn();
+    else if (cue === 'brake') this.audio.playBrakeScreech();
     else if (cue === 'dawn') this.audio.playDawnShimmer();
     else if (cue === 'ghost') this.audio.playGhostCue(true);
   }
@@ -3642,13 +3643,21 @@ export class GameEngine {
       }
     }
 
-    // Soft ambient tint to ground backdrop contrast
+    // Soft ambient tint to ground backdrop contrast (warms & lifts visibly after boss defeat!)
+    const bossCleared = Boolean(this.area.boss && this.defeatedBosses.has(this.area.boss.id));
     ctx.fillStyle = this.area.palette.ambientTint;
     ctx.fillRect(0, 0, vw, VIRTUAL_HEIGHT);
+    if (bossCleared) {
+      const shiftGrad = ctx.createLinearGradient(0, 0, 0, VIRTUAL_HEIGHT);
+      shiftGrad.addColorStop(0, 'rgba(255, 224, 178, 0.16)');
+      shiftGrad.addColorStop(1, 'rgba(182, 208, 232, 0.08)');
+      ctx.fillStyle = shiftGrad;
+      ctx.fillRect(0, 0, vw, VIRTUAL_HEIGHT);
+    }
 
-    // 2. Drifting parallax fog bands (background — skip inside prologue bedroom)
+    // 2. Drifting parallax fog bands (background — skip inside prologue bedroom, thins after boss defeat)
     if (this.areaId !== 'prologue') {
-      this.renderFogLayer(ctx, vw, 0.25, 0.14);
+      this.renderFogLayer(ctx, vw, bossCleared ? 0.16 : 0.25, bossCleared ? 0.07 : 0.14);
     }
 
     // 3. World space transform (with smooth cinematic zoom/pan during live in-world cutscenes!)
@@ -4055,18 +4064,18 @@ export class GameEngine {
     // 5. Weather overlay
     this.renderWeather(ctx, vw);
 
-    // 6. Subtle atmospheric vignette
+    // 6. Subtle atmospheric vignette (softens noticeably after clearing the area's shadow boss)
     if (this.areaId !== 'ending') {
       const vg = ctx.createRadialGradient(
         vw / 2,
         VIRTUAL_HEIGHT / 2,
-        VIRTUAL_HEIGHT * 0.34,
+        VIRTUAL_HEIGHT * (bossCleared ? 0.42 : 0.34),
         vw / 2,
         VIRTUAL_HEIGHT / 2,
         vw * 0.68
       );
       vg.addColorStop(0, 'rgba(0,0,0,0)');
-      vg.addColorStop(1, 'rgba(0,0,0,0.48)');
+      vg.addColorStop(1, bossCleared ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.48)');
       ctx.fillStyle = vg;
       ctx.fillRect(0, 0, vw, VIRTUAL_HEIGHT);
     }

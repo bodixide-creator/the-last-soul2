@@ -240,9 +240,9 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     soulLabel: 'SOUL',
     phaseLabel: 'PHASE',
     introQuote: 'When was the last time you honestly told someone you were not okay?',
-    endingQuote1: 'You do not have to stay broken to prove you loved them.',
-    endingQuote2: 'Open the curtains. Answer your friends. Drink some water.',
-    endingQuote3: 'Making it through the night is already enough.',
+    endingQuote1: 'You do not have to hide from the morning to prove you loved them.',
+    endingQuote2: 'Open the curtains. Answer your friends. Let yourself begin again.',
+    endingQuote3: 'Some things never leave us. We just learn to carry them differently.',
     endingEnd: 'THE LAST SOUL',
     deathFall: 'Claimed by the silent dark',
     deathSlain: 'Your lantern dimmed before the end',
@@ -416,9 +416,9 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     soulLabel: 'الروح',
     phaseLabel: 'المرحلة',
     introQuote: 'متى كانت آخر مرة أخبرت فيها أحدًا بصدق أنك لست بخير؟',
-    endingQuote1: 'لست مضطرًا للبقاء مكسورًا لتثبت أنك ما زلت تحبهم.',
-    endingQuote2: 'افتح الستائر. أجب أصدقاءك. واشرب قليلًا من الماء.',
-    endingQuote3: 'تجاوزك لهذه الليلة يكفي تمامًا الآن.',
+    endingQuote1: 'لست مضطرًا للاختباء من الصباح لتثبت أنك ما زلت تحبهم.',
+    endingQuote2: 'افتح الستائر. أجب صديقك. واسمح لنفسك بأن تبدأ من جديد.',
+    endingQuote3: 'بعض الأشياء لا تغادرنا أبدًا... نحن فقط نتعلم كيف نحملها بطريقة مختلفة.',
     endingEnd: 'THE LAST SOUL',
     deathFall: 'ابتلعك الظلام الصامت',
     deathSlain: 'انطفأ مصباحك قبل نهاية الطريق',
@@ -504,57 +504,189 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
 };
 
 export const DIALOGUES: Record<string, DialogueLine[]> = {
+  // ===== CH. 1: PROLOGUE — THE EMPTY ROOM (No name, no deaths, no crash!) =====
   prologue_mother: [
     { speaker: 'mother', mood: 'gentle', en: 'You finally woke up.', ar: 'أخيرًا استيقظت.' },
-    { speaker: 'hero', mood: 'neutral', en: 'Where am I? I do not even remember my own name.', ar: 'أين أنا؟ لا أستطيع حتى أن أتذكر اسمي.' },
-    { speaker: 'mother', mood: 'sad', en: 'Grief locked your memory away after the night of 10:15.', ar: 'أخفى الحزن ذاكرتك منذ ليلة الساعة العاشرة والربع.' },
-    { speaker: 'hero', mood: 'neutral', en: 'Who are you to me?', ar: 'من تكونين لي؟' },
-    { speaker: 'mother', mood: 'gentle', en: 'I am your mother. Follow the light outside and gather what remains.', ar: 'أنا أمك. اخرج واتبع الضوء لتستعيد الحقيقة.' },
+    { speaker: 'hero', mood: 'neutral', en: 'Wait… where am I? Why do I know your face… but not your name?', ar: 'لحظة… أين أنا؟ لماذا أشعر أنني أعرفكِ… ولا أتذكر اسمكِ؟' },
+    { speaker: 'mother', mood: 'sad', en: '...', ar: '...' },
+    { speaker: 'hero', mood: 'neutral', en: 'I cannot even remember mine.', ar: 'لا أتذكر حتى اسمي.' },
+    { speaker: 'mother', mood: 'gentle', en: 'I know. Do not force it right now. There are things you need to see for yourself.', ar: 'أعرف. لا تضغط على نفسك الآن. هناك أشياء تحتاج أن تراها بنفسك.' },
+    { speaker: 'hero', mood: 'whisper', en: 'Will you stay?', ar: 'هل ستبقين؟' },
+    { speaker: 'mother', mood: 'gentle', en: 'Follow the light outside the room.', ar: 'اتبع الضوء خارج الغرفة.' },
   ],
   inspect_bed: [
-    { speaker: 'hero', mood: 'neutral', en: 'Unmade for weeks. A phone charger lies tangled in the blanket.', ar: 'سرير لم يُرتب منذ أسابيع، وشاحن هاتف ملتف بين الأغطية.' },
+    { speaker: 'hero', mood: 'neutral', en: 'Looks like no one has slept cleanly here in weeks. A phone charger is tangled in the sheets.', ar: 'يبدو أن السرير لم يُرتب منذ أسابيع. شاحن هاتف ملتف بين الأغطية.' },
   ],
   inspect_nightstand: [
-    { speaker: 'hero', mood: 'neutral', en: 'An empty teacup, cold coffee rings, and three silent alarms.', ar: 'كوب شاي فارغ، وأثر قهوة باردة، وثلاثة منبهات صامتة.' },
+    { speaker: 'hero', mood: 'neutral', en: 'A dried teacup. Cold coffee rings beside it. Three alarms turned off.', ar: 'كوب شاي جاف، وبقعة قهوة باردة بجانبه. وثلاثة منبهات مطفأة.' },
   ],
   inspect_bookshelf: [
-    { speaker: 'hero', mood: 'neutral', en: 'Work ledgers and late-shift schedules… the handwriting is mine.', ar: 'دفاتر عمل وجداول سهر… الخط فيها يشبه خطي.' },
+    { speaker: 'hero', mood: 'neutral', en: 'Work ledgers and late shifts scribbled in the margins… this handwriting is mine.', ar: 'دفاتر عمل ومواعيد سهر مكتوبة على الهوامش… هذا الخط يشبه خطي.' },
   ],
   inspect_clock: [
-    { speaker: 'hero', mood: 'whisper', en: 'Stopped at 10:15. Looking at it makes my chest tighten.', ar: 'متوقفة عند الساعة 10:15. النظر إليها يضغط على صدري.' },
+    { speaker: 'hero', mood: 'whisper', en: 'Stopped at 10:15. Looking at it makes something in my chest go quiet.', ar: 'متوقفة عند العاشرة والربع. النظر إليها يضغط على صدري دون سبب واضح.' },
   ],
   inspect_photos: [
-    { speaker: 'hero', mood: 'sad', en: 'Three faded photos. Two women smiling beside a man I cannot name.', ar: 'ثلاث صور باهتة. امرأتان تبتسمان بجانب رجل لا أتذكر اسمه.' },
+    { speaker: 'hero', mood: 'sad', en: 'A folded photo. Two women smiling beside a man. Why can I barely look at their eyes?', ar: 'صورة باهتة. امرأتان تبتسمان بجانب رجل. لماذا أشعر بصعوبة حين أنظر إلى وجوههم؟' },
   ],
   inspect_portrait: [
-    { speaker: 'hero', mood: 'gentle', en: 'A calm woman with tired eyes. The woman who just spoke to me.', ar: 'امرأة هادئة بعينين متعبتين. إنها نفس المرأة التي حدثتني الآن.' },
+    { speaker: 'hero', mood: 'gentle', en: 'A quiet woman with tired eyes. Somehow I trust her voice.', ar: 'امرأة هادئة بعينين متعبتين. لا أعرف كيف، لكن صوتها يشبه الأمان.' },
   ],
   inspect_window: [
-    { speaker: 'hero', mood: 'neutral', en: 'Rain on the glass. Beyond it, the city keeps moving on.', ar: 'المطر على الزجاج، وخارجه تمضي المدينة كأن شيئًا لم يتوقف.' },
+    { speaker: 'hero', mood: 'neutral', en: 'Just rain on the glass. It sounds like it has been falling for a long time.', ar: 'مجرد مطر على الزجاج. يبدو وكأنه يهطل منذ وقت طويل جدًا.' },
   ],
   inspect_station_clock: [
-    { speaker: 'hero', mood: 'whisper', en: '10:15 again. The exact minute my phone lit up that night.', ar: '10:15 مجددًا. الدقيقة التي أضاء فيها هاتفي تلك الليلة.' },
+    { speaker: 'hero', mood: 'whisper', en: '10:15. The exact same time on the clock back in that room…', ar: 'العاشرة والربع. نفس التوقيت الذي توقفت عنده الساعة في الغرفة…' },
   ],
+
+  // ===== CH. 2: FORGOTTEN WOODS — DENIAL (No name, no death confirmation!) =====
+  love_woods: [
+    { speaker: 'hero', mood: 'neutral', en: 'Wait! You were in that photo… who are you?', ar: 'انتظري! كنتِ في تلك الصورة… من تكونين؟' },
+    { speaker: 'love', mood: 'smile', en: 'Still terrible at remembering small things, aren’t you?', ar: 'ما زلت لا تتذكر التفاصيل بسهولة، أليس كذلك؟' },
+    { speaker: 'hero', mood: 'neutral', en: 'Why are you smiling like you know me?', ar: 'لماذا تتحدثين وكأنكِ تعرفينني جيدًا؟' },
+    { speaker: 'love', mood: 'gentle', en: 'Because I do. Especially when you ignore my texts and say you are busy.', ar: 'لأنني أعرفك فعلًا. خاصة عندما تتجاهل رسائلي وتقول إنك مشغول.' },
+    { speaker: 'hero', mood: 'whisper', en: '...', ar: '...' },
+    { speaker: 'love', mood: 'sad', en: 'Keep walking. Do not look away from the mirrors ahead.', ar: 'تابع السير. ولا تهرب من المرايا التي أمامك.' },
+  ],
+  boss_denial_pre: [
+    { speaker: 'denial', mood: 'angry', en: 'Go back. Leave the mirrors alone and forget her voice.', ar: 'ارجع. اترك المرايا وشأنها وانسَ صوتها.' },
+    { speaker: 'hero', mood: 'neutral', en: 'Tell me the truth. Is she… dead?', ar: 'قل لي الحقيقة. هل… ماتت؟' },
+    { speaker: 'denial', mood: 'whisper', en: '...', ar: '...' },
+    { speaker: 'denial', mood: 'sad', en: 'There are questions I cannot answer yet.', ar: 'هناك أسئلة لا أستطيع الإجابة عنها بعد.' },
+  ],
+  boss_denial_mid: [
+    { speaker: 'denial', mood: 'angry', en: 'Stop breaking what kept you safe!', ar: 'توقف عن كسر ما كان يحميك!' },
+  ],
+  boss_denial_post: [
+    { speaker: 'denial', mood: 'sad', en: 'I only stood here so you would not hear her laugh in the dark.', ar: 'وقفت هنا فقط كي لا تسمع ضحكتها في الظلام.' },
+    { speaker: 'love', mood: 'gentle', en: 'Come on. The city remembers the rest.', ar: 'تعال. المدينة تتذكر البقية.' },
+  ],
+
+  // ===== CH. 3: HOLLOW CITY — GREED (Father's death + FIRST name reveal: Karim!) =====
   mother_city: [
-    { speaker: 'mother', mood: 'sad', en: 'Look at the ledgers. After your father passed, you worked every night.', ar: 'انظر إلى السجلات. بعد وفاة والدك، عملت كل ليلة لتعيل البيت.' },
-    { speaker: 'hero', mood: 'neutral', en: 'So I hid from losing anyone else by working harder?', ar: 'إذن كنت أعمل بلا توقف لأني أخاف فقدانكم؟' },
-    { speaker: 'mother', mood: 'gentle', en: 'Yes. You carried too much alone. The station holds the next piece.', ar: 'نعم. حملت فوق طاقتك وحدك. المحطة تحمل القطعة التالية.' },
+    { speaker: 'hero', mood: 'neutral', en: 'Everything here smells like late shifts and unpaid bills… why do I feel exhausted just walking?', ar: 'كل شيء هنا يذكرني بساعات العمل الطويلة والفواتير… لماذا أشعر بهذا التعب بمجرد المشي؟' },
+    { speaker: 'mother', mood: 'sad', en: 'After your father died, you stopped resting.', ar: 'بعد وفاة والدك، توقفت عن الراحة.' },
+    { speaker: 'hero', mood: 'neutral', en: 'My father… died?', ar: 'والدي… مات؟' },
+    { speaker: 'mother', mood: 'gentle', en: 'You took morning and night shifts to cover rent and debts. Every night I left tea by your desk, hoping you would sleep.', ar: 'عملت صباحًا ومساءً لتسدد الإيجار والديون. كل ليلة كنت أترك كوب شاي بجانب مكتبك على أمل أن تنام.' },
+    { speaker: 'hero', mood: 'sad', en: 'I just did not want to let anyone down.', ar: 'لم أكن أريد أن أخذل أحدًا.' },
+    { speaker: 'mother', mood: 'gentle', en: 'You never had to fix everything by yourself, Karim.', ar: 'لم يكن مطلوبًا منك أن تصلح كل شيء يا كريم.' },
+    { speaker: 'hero', mood: 'whisper', en: '…Karim?', ar: '…كريم؟' },
   ],
+  boss_greed_pre: [
+    { speaker: 'greed', mood: 'angry', en: 'One more shift! One more bill! If you stop working, everyone leaves!', ar: 'ساعة أخرى! فاتورة أخرى! إن توقفت عن العمل، ستفقد كل شيء!' },
+    { speaker: 'hero', mood: 'angry', en: 'That never saved anyone. Move out of my way.', ar: 'كل ذلك لم ينقذ أحدًا. ابتعد عن طريقي.' },
+  ],
+  boss_greed_mid: [
+    { speaker: 'greed', mood: 'angry', en: 'Hold tighter! Do not let go of the weight!', ar: 'تمسك أكثر! لا تترك الثقل!' },
+  ],
+  boss_greed_post: [
+    { speaker: 'greed', mood: 'sad', en: 'Go to the station. Face the minute that never stopped chasing you.', ar: 'اذهب إلى المحطة. واجه الدقيقة التي لم تتوقف عن مطاردتك.' },
+  ],
+
+  // ===== CH. 4: LAST STATION — 10:15 (Missed call + getting in car, NO crash outcome yet!) =====
   love_station: [
-    { speaker: 'love', mood: 'sad', en: 'That draft message you deleted said: "I am tired, can we talk?"', ar: 'الرسالة التي مسحتها كانت: «أنا متعب، هل يمكننا التحدث؟».' },
-    { speaker: 'hero', mood: 'sad', en: 'I feared sounding weak if I asked you for help.', ar: 'خفت أن أبدو ضعيفًا إن طلبت منكِ المساعدة.' },
-    { speaker: 'love', mood: 'gentle', en: 'I wanted to share your load, never judge it.', ar: 'أردت أن أشاركك تعبك، لا أن أحاسبك عليه.' },
+    { speaker: 'hero', mood: 'neutral', en: 'You waited here for me that night… didn’t you?', ar: 'انتظرتِ هنا من أجلي تلك الليلة… أليس كذلك؟' },
+    { speaker: 'love', mood: 'sad', en: 'Your mother and I drove out in the rain so you would not have to walk home late.', ar: 'خرجنا أنا ووالدتك تحت المطر لنقلك حتى لا تعود وحدك في وقت متأخر.' },
+    { speaker: 'hero', mood: 'sad', en: 'I saw your call. I kept working… I thought I only needed five more minutes.', ar: 'رأيت اتصالكِ. وبقيت أعمل… ظننت أنني أحتاج خمس دقائق فقط.' },
+    { speaker: 'love', mood: 'gentle', en: 'I know. You were tired. You just did not know how to stop.', ar: 'أعرف. كنت متعبًا، ولم تكن تعرف كيف تتوقف.' },
   ],
+
+  // ===== CH. 5: PALE VALLEY — ENVY (Comparison & deleting photos) =====
   love_valley: [
-    { speaker: 'love', mood: 'sad', en: 'You cut yourself out of our photograph in this valley.', ar: 'في هذا الوادي قصصت نفسك من صورتنا المشتركة.' },
-    { speaker: 'hero', mood: 'sad', en: 'Because everyone else seemed further ahead than me.', ar: 'لأن الجميع بدا لي أنجح وأكثر اكتمالًا مني.' },
-    { speaker: 'love', mood: 'gentle', en: 'I loved who you truly were, never an imaginary rival.', ar: 'أحببتك أنت كما أنت، لا صورة وهمية لغيرك.' },
+    { speaker: 'hero', mood: 'sad', en: 'Why are so many photos torn or deleted down here?', ar: 'لماذا توجد كل هذه الصور الممزقة والمحذوفة هنا؟' },
+    { speaker: 'love', mood: 'sad', en: 'You used to stare at other people’s lives online and decide you were falling behind.', ar: 'كنت تنظر إلى حياة الآخرين طوال الوقت، وتظن أنك أقل منهم أو متأخر عنهم.' },
+    { speaker: 'hero', mood: 'sad', en: 'I kept wishing I had enough to feel proud… even for one day.', ar: 'كنت أتمنى أن أملك ما يجعلني أشعر بالرضا… ولو ليوم واحد.' },
+    { speaker: 'love', mood: 'gentle', en: 'You never needed to become someone else for me to stay.', ar: 'لم تكن بحاجة أبدًا لأن تصبح شخصًا آخر كي أبقى بجانبك.' },
   ],
+  mother_valley: [
+    { speaker: 'mother', mood: 'gentle', en: 'Even when you had nothing left to give, you still asked if I had eaten.', ar: 'حتى حين كنت منهكًا تمامًا، كنت تسألني إن كنت قد أكلت.' },
+    { speaker: 'hero', mood: 'sad', en: 'I stopped looking at myself in the mirror a long time ago.', ar: 'توقفت عن النظر إلى نفسي في المرآة منذ وقت طويل.' },
+  ],
+  boss_envy_pre: [
+    { speaker: 'envy', mood: 'neutral', en: 'Look how far ahead everyone else is. Who are you beside them?', ar: 'انظر كم سبقك الجميع. من تكون أنت بجانبهم؟' },
+    { speaker: 'hero', mood: 'neutral', en: 'I am tired of pretending to be a copy of someone else.', ar: 'تعبت من التظاهر بأنني نسخة عن غيري.' },
+  ],
+  boss_envy_mid: [
+    { speaker: 'envy', mood: 'angry', en: 'Keep the mask on! You are nothing without it!', ar: 'أبقِ القناع! لست شيئًا بدونه!' },
+  ],
+  boss_envy_post: [
+    { speaker: 'envy', mood: 'sad', en: 'Maybe you never had to catch up to anyone.', ar: 'ربما لم يكن عليك اللحاق بأحد أصلًا.' },
+  ],
+
+  // ===== CH. 6: SILENT SWAMP — APATHY (Hospital morning, curtains closed, voicemails) =====
+  love_swamp: [
+    { speaker: 'hero', mood: 'whisper', en: 'White light. Cold sheets. I remember waking up alone in a hospital room.', ar: 'ضوء أبيض… سرير بارد. أتذكر أنني استيقظت وحدي في غرفة مستشفى.' },
+    { speaker: 'love', mood: 'sad', en: 'When you got home, you shut the curtains and let the phone ring until it stopped.', ar: 'حين عدت إلى البيت، أغلقت الستائر وتركت الهاتف يرن حتى صمت.' },
+    { speaker: 'hero', mood: 'sad', en: 'I could not delete your voicemails. I just kept replaying them in the dark.', ar: 'لم أستطع حذف رسائلكِ الصوتية. كنت أعيد سماعها في الظلام فقط.' },
+    { speaker: 'love', mood: 'gentle', en: 'You were not cold, Karim. You were just completely worn out.', ar: 'لم تكن بارد القلب يا كريم. كنت فقط مستنزفًا بالكامل.' },
+  ],
+  boss_apathy_pre: [
+    { speaker: 'apathy', mood: 'whisper', en: 'Close the curtains. Do not go outside. It hurts less when you feel nothing.', ar: 'أغلق الستائر. لا تخرج. الألم أقل حين لا تشعر بشيء.' },
+    { speaker: 'hero', mood: 'sad', en: 'No. I have stayed behind those curtains long enough.', ar: 'لا. لقد بقيت خلف تلك الستائر أكثر من اللازم.' },
+  ],
+  boss_apathy_mid: [
+    { speaker: 'apathy', mood: 'neutral', en: 'Turn the lights off. Nobody expects you anymore.', ar: 'أطفئ الضوء. لم يعد أحد ينتظرك.' },
+  ],
+  boss_apathy_post: [
+    { speaker: 'apathy', mood: 'sad', en: 'The air outside is still waiting whenever you want to breathe.', ar: 'الهواء في الخارج ما زال ينتظرك متى أردت أن تتنفس.' },
+  ],
+
+  // ===== CH. 7: ASHEN FORTRESS — WRATH & TRUTH =====
+  mother_fortress: [
+    { speaker: 'hero', mood: 'angry', en: 'Stop speaking gently to me. Were both of you inside that car?', ar: 'توقفي عن الحديث بهذا الهدوء. هل كنتما داخل السيارة؟' },
+    { speaker: 'mother', mood: 'sad', en: '...', ar: '...' },
+    { speaker: 'hero', mood: 'angry', en: 'And I was with you… wasn’t I?', ar: 'وأنا كنت معكما… أليس كذلك؟' },
+    { speaker: 'mother', mood: 'gentle', en: 'Defeat the anger ahead, Karim. Then I will show you everything that happened on that road.', ar: 'اهزم الغضب الذي أمامك يا كريم. وبعدها سأريك كل ما حدث على ذلك الطريق.' },
+  ],
+  boss_wrath_pre: [
+    { speaker: 'wrath', mood: 'angry', en: 'If you had answered earlier, nothing would have happened! Say it!', ar: 'لو أجبت مبكرًا، لما حدث شيء! اعترف!' },
+    { speaker: 'hero', mood: 'angry', en: 'I have shouted that at myself every single night!', ar: 'لقد صرخت بهذه الجملة في وجه نفسي كل ليلة!' },
+  ],
+  boss_wrath_mid: [
+    { speaker: 'wrath', mood: 'angry', en: 'Stay angry! Anger is the only proof you cared!', ar: 'ابقَ غاضبًا! الغضب هو دليلك الوحيد أنك كنت تهتم!' },
+  ],
+  boss_wrath_post: [
+    { speaker: 'wrath', mood: 'sad', en: 'If I stop burning… who will punish you for surviving?', ar: 'إن توقفت عن الاحتراق… فمن سيعاقبك لأنك نجوت؟' },
+  ],
+
+  // ===== CH. 8: ABOVE THE NOISE — 5:00 AM =====
   rooftop_moment: [
-    { speaker: 'mother', mood: 'gentle', en: 'Breathe, Karim. Nothing chases you up here.', ar: 'تنفس يا كريم. لا شيء يطاردك هنا.' },
-    { speaker: 'hero', mood: 'gentle', en: 'Hearing my own name finally feels quiet and real.', ar: 'سماع اسمي أخيرًا يبدو هادئًا وحقيقيًا.' },
-    { speaker: 'mother', mood: 'gentle', en: 'Step forward together when you are ready for the last door.', ar: 'تقدم نحو الباب الأخير حين تشعر أنك مستعد.' },
+    { speaker: 'hero', mood: 'neutral', en: 'The air finally feels quiet up here.', ar: 'الهواء هنا هادئ أخيرًا.' },
+    { speaker: 'mother', mood: 'gentle', en: 'Do not turn every day that passes into a punishment for one day you could not change.', ar: 'لا تجعل كل يوم يمر عقابًا على يوم لم تستطع تغييره.' },
+    { speaker: 'love', mood: 'smile', en: 'Watch the sky turn pale. One door left.', ar: 'انظر كيف يتغير لون السماء. لم يبقَ سوى باب واحد.' },
   ],
+
+  // ===== CH. 9: THE LAST VOID — DESPAIR =====
+  love_void: [
+    { speaker: 'hero', mood: 'sad', en: 'Everything beyond that white door feels unfamiliar. Without both of you, I am scared to walk into it.', ar: 'كل شيء خلف ذلك الباب الأبيض غريب. بدونكما… أخاف أن أدخله.' },
+    { speaker: 'love', mood: 'gentle', en: 'I know you are scared. Walk through anyway.', ar: 'أعرف أنك خائف. اعبر على أي حال.' },
+    { speaker: 'mother', mood: 'gentle', en: 'We are proud of the man who survived.', ar: 'نحن فخورتان بالإنسان الذي نجا.' },
+  ],
+  boss_despair_pre: [
+    { speaker: 'despair', mood: 'whisper', en: 'What is waiting out there? Empty mornings. Quiet rooms. Going on without them.', ar: 'ما الذي ينتظرك هناك؟ صباحات فارغة. غرف صامتة. وحياة تمضي دونهما.' },
+    { speaker: 'hero', mood: 'sad', en: 'I know it will hurt. I am still going forward.', ar: 'أعرف أن الأمر سيؤلم. لكنني سأمضي قدمًا.' },
+  ],
+  boss_despair_mid: [
+    { speaker: 'despair', mood: 'angry', en: 'You will forget their voices in the daylight!', ar: 'ستنسى أصواتهما حين يطلع النهار!' },
+  ],
+  boss_despair_post: [
+    { speaker: 'despair', mood: 'gentle', en: '...', ar: '...' },
+    { speaker: 'despair', mood: 'gentle', en: 'Then let the morning in.', ar: 'إذن، دع الصباح يدخل.' },
+  ],
+
+  // ===== CH. 10: FIRST MORNING =====
+  ending_room: [
+    { speaker: 'hero', mood: 'gentle', en: 'The rain stopped… the clock is ticking again.', ar: 'توقف المطر… والساعة تعمل من جديد.' },
+    { speaker: 'mother', mood: 'gentle', en: 'You do not have to be strong every single day, Karim.', ar: 'لست مضطرًا لأن تكون قويًا كل يوم يا كريم.' },
+    { speaker: 'hero', mood: 'sad', en: 'What if I wake up tomorrow and feel tired all over again?', ar: 'وماذا لو استيقظت غدًا وشعرت بكل ذلك التعب من جديد؟' },
+    { speaker: 'love', mood: 'smile', en: 'Then ask for help. Do not try to go through everything alone this time.', ar: 'عندها اطلب المساعدة. لا تحاول أن تمر بكل شيء وحدك هذه المرة.' },
+  ],
+  ending_parting: [
+    { speaker: 'mother', mood: 'gentle', en: 'Live gently, my son.', ar: 'عِش بهدوء يا بني.' },
+    { speaker: 'love', mood: 'smile', en: 'We are glad you stayed.', ar: 'يسعدنا أنك بقيت.' },
+  ],
+
+  // ===== WEAPON SHRINE PICKUPS =====
   pickup_mirror_shard: [
     { speaker: 'narrator', mood: 'gentle', en: 'MIRROR SHARD — Fast strikes that shatter shields and restore extra Soul.', ar: 'شظية المرآة — ضربات سريعة تكسر الدروع وتعيد طاقة الروح.' },
   ],
@@ -563,99 +695,5 @@ export const DIALOGUES: Record<string, DialogueLine[]> = {
   ],
   pickup_lantern_scythe: [
     { speaker: 'narrator', mood: 'gentle', en: 'LANTERN SCYTHE — Wide sweeping arc that restores +3 Vitality per hit.', ar: 'منجل الفانوس — مدى واسع يعيد +3 صحة مع كل إصابة.' },
-  ],
-  mother_valley: [
-    { speaker: 'mother', mood: 'gentle', en: 'You apologized even when I begged you to sleep.', ar: 'كنت تعتذر حتى حين كنت أرجوك أن تنام.' },
-    { speaker: 'hero', mood: 'sad', en: 'I was terrified of slowing down and remembering.', ar: 'كنت أخشى إن هدأت أن أعود لتذكر ما حدث.' },
-    { speaker: 'mother', mood: 'gentle', en: 'Now you are ready to walk gently.', ar: 'أصبحت الآن مستعدًا لتسير بهدوء.' },
-  ],
-  mother_fortress: [
-    { speaker: 'hero', mood: 'sad', en: 'Why does the fire here hurt so much to look at?', ar: 'لماذا يؤلمني النظر إلى النار هنا إلى هذا الحد؟' },
-    { speaker: 'mother', mood: 'gentle', en: 'Because anger is the last wall before the truth of the road.', ar: 'لأن الغضب هو الجدار الأخير قبل حقيقة الطريق.' },
-    { speaker: 'mother', mood: 'sad', en: 'Cross the bridge ahead, and I will tell you everything.', ar: 'اعبر الجسر القادم، وسأخبرك بكل شيء.' },
-  ],
-  love_woods: [
-    { speaker: 'love', mood: 'sad', en: 'Follow the lantern through the fog. Do not look away from the mirrors.', ar: 'اتبع الفانوس عبر الضباب، ولا تهرب من المرايا.' },
-    { speaker: 'hero', mood: 'neutral', en: 'Wait… who are you to me?', ar: 'انتظري… من تكونين لي؟' },
-    { speaker: 'love', mood: 'gentle', en: 'Someone who loved you before the silence. You will remember soon.', ar: 'إنسانة أحبتك قبل الصمت. ستتذكر قريبًا.' },
-  ],
-  love_swamp: [
-    { speaker: 'hero', mood: 'sad', en: 'After that morning, I stopped leaving my room.', ar: 'بعد ذلك الصباح، توقفت عن مغادرة غرفتي.' },
-    { speaker: 'love', mood: 'gentle', en: 'My voicemails are still saved on your phone. You never deleted them.', ar: 'رسائلي الصوتية ما زالت محفوظة في هاتفك؛ لم تحذفها يومًا.' },
-    { speaker: 'love', mood: 'sad', en: 'Grief drained your energy, yet it never ended your love.', ar: 'استنزف الحزن طاقتك، لكنه لم يُنهِ محبتك.' },
-  ],
-  love_void: [
-    { speaker: 'hero', mood: 'sad', en: 'I know who I am now, and I know it was an accident.', ar: 'أعرف من أكون الآن، وأعرف أن ما حدث كان حادثًا.' },
-    { speaker: 'love', mood: 'gentle', en: 'Then stop locking yourself in yesterday.', ar: 'إذن، توقف عن حبس نفسك في الأمس.' },
-    { speaker: 'love', mood: 'smile', en: 'Open the white door and take your life back.', ar: 'افتح الباب الأبيض واستعد حياتك.' },
-  ],
-  boss_denial_pre: [
-    { speaker: 'denial', mood: 'angry', en: 'Turn back! Beyond this clearing lies the truth of 10:15.', ar: 'ارجع! خلف هذه الغابة تكمن حقيقة الساعة 10:15.' },
-    { speaker: 'hero', mood: 'neutral', en: 'I would rather remember than stay lost.', ar: 'أفضل أن أتذكر على أن أبقى تائهًا.' },
-  ],
-  boss_denial_mid: [
-    { speaker: 'denial', mood: 'angry', en: 'Stop breaking the mirrors!', ar: 'توقف عن تحطيم المرايا!' },
-  ],
-  boss_denial_post: [
-    { speaker: 'denial', mood: 'sad', en: 'I hid her face only so you would not wake up crying.', ar: 'أخفيت وجهها فقط حتى لا تستيقظ باكيًا.' },
-  ],
-  boss_greed_pre: [
-    { speaker: 'greed', mood: 'neutral', en: 'Hoard every hour, every bill, every fear!', ar: 'تمسك بكل ساعة، وكل فاتورة، وكل خوف!' },
-    { speaker: 'hero', mood: 'neutral', en: 'Working harder never protected them.', ar: 'العمل أكثر لم يحمهما يومًا.' },
-  ],
-  boss_greed_mid: [
-    { speaker: 'greed', mood: 'angry', en: 'Keep my vaults shut!', ar: 'أبقِ خزائني مغلقة!' },
-  ],
-  boss_greed_post: [
-    { speaker: 'greed', mood: 'sad', en: 'Clenching your fists only tired you out.', ar: 'التمسك الشديد لم يفعل سوى استنزافك.' },
-  ],
-  boss_envy_pre: [
-    { speaker: 'envy', mood: 'neutral', en: 'Everyone else shone brighter than you.', ar: 'الجميع بدا ألمع وأنجح منك.' },
-    { speaker: 'hero', mood: 'neutral', en: 'She never asked me to be someone else.', ar: 'لم تطلب مني يومًا أن أكون شخصًا آخر.' },
-  ],
-  boss_envy_mid: [
-    { speaker: 'envy', mood: 'angry', en: 'Stop stripping the mask!', ar: 'توقف عن نزع القناع!' },
-  ],
-  boss_envy_post: [
-    { speaker: 'envy', mood: 'sad', en: 'You were always enough for her.', ar: 'كنت كافيًا لها دائمًا.' },
-  ],
-  boss_apathy_pre: [
-    { speaker: 'apathy', mood: 'whisper', en: 'Close the curtains. Silence hurts less than feeling.', ar: 'أغلق الستائر. الصمت أقل ألمًا من الشعور.' },
-    { speaker: 'hero', mood: 'sad', en: 'I am done vanishing from my own life.', ar: 'انتهيت من الاختفاء من حياتي.' },
-  ],
-  boss_apathy_mid: [
-    { speaker: 'apathy', mood: 'neutral', en: 'Sink back. Nobody waits for you.', ar: 'عد إلى العزلة. لا أحد ينتظرك.' },
-  ],
-  boss_apathy_post: [
-    { speaker: 'apathy', mood: 'sad', en: 'Exhaustion ends when morning begins.', ar: 'ينتهي الإرهاق حين يبدأ الصباح.' },
-  ],
-  boss_wrath_pre: [
-    { speaker: 'wrath', mood: 'angry', en: 'Burn it all! Blame the road and yourself!', ar: 'أحرق كل شيء! لم الطريق ونفسك!' },
-    { speaker: 'hero', mood: 'sad', en: 'The storm was no one’s fault. Let it go.', ar: 'لم تكن العاصفة ذنب أحد. دعها تمضي.' },
-  ],
-  boss_wrath_mid: [
-    { speaker: 'wrath', mood: 'angry', en: 'Stay trapped in that night!', ar: 'ابقَ حبيس تلك الليلة!' },
-  ],
-  boss_wrath_post: [
-    { speaker: 'wrath', mood: 'sad', en: 'I raged only so you would not admit the loss.', ar: 'كنت أصرخ فقط كي لا تعترف بحجم الفقد.' },
-  ],
-  boss_despair_pre: [
-    { speaker: 'despair', mood: 'neutral', en: 'Step outside, Karim, and face an ordinary morning without them.', ar: 'اخرج يا كريم، وواجه صباحًا عاديًا بدونهما.' },
-    { speaker: 'hero', mood: 'sad', en: 'I am scared… yet I am walking through anyway.', ar: 'أنا خائف… لكنني سأعبر على أي حال.' },
-  ],
-  boss_despair_mid: [
-    { speaker: 'despair', mood: 'angry', en: 'You will break in the quiet!', ar: 'ستنهار حين يعم الصمت!' },
-  ],
-  boss_despair_post: [
-    { speaker: 'despair', mood: 'gentle', en: 'Then let it be a gentle morning.', ar: 'إذن، فليكن صباحًا هادئًا.' },
-  ],
-  ending_room: [
-    { speaker: 'mother', mood: 'gentle', en: 'You remembered who you are, Karim.', ar: 'لقد تذكرت من تكون يا كريم.' },
-    { speaker: 'love', mood: 'smile', en: 'Reply to your friends today. Let people sit beside you.', ar: 'أجب أصدقاءك اليوم، واسمح لهم بالبقاء بجانبك.' },
-    { speaker: 'hero', mood: 'sad', en: 'I still miss both of you so much.', ar: 'ما زلت أفتقدكما كثيرًا.' },
-    { speaker: 'mother', mood: 'gentle', en: 'That means our love lives on. Walk toward the dawn.', ar: 'هذا يعني أن محبتنا باقية. سر الآن نحو الفجر.' },
-  ],
-  ending_parting: [
-    { speaker: 'love', mood: 'gentle', en: 'Take care of yourself, Karim. Goodbye.', ar: 'اعتنِ بنفسك يا كريم. وداعًا.' },
   ],
 };

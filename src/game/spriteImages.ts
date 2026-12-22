@@ -65,11 +65,17 @@ export interface SpriteSheetPack {
   despair: ExtractedFrame[]; // 4 base frames
   /** 8 extra motion frames for Denial, Envy, Wrath, Despair (2x4) */
   bossesExtra: ExtractedFrame[];
+  /** 4 story flash prop cards (0=phone, 1=car, 2=mirror, 3=teacup) */
+  storyFlash: ExtractedFrame[];
+  storyFlashUrls: string[];
   /** Cached HTMLImageElement of parchment letter background for canvas pickups */
   letterBgImage?: HTMLImageElement;
 }
 
 export const LETTER_PARCHMENT_URL = '/src/assets/images/letter_parchment_bg_1797885310348.jpg';
+export const CAR_ROAD_BG_URL = '/src/assets/images/cutscene_car_road_1797921246461.jpg';
+export const HOSPITAL_BG_URL = '/src/assets/images/cutscene_hospital_quiet_1797921248176.jpg';
+export const FIRST_MORNING_BG_URL = '/src/assets/images/cutscene_first_morning_1797921249268.jpg';
 
 export const SPRITE_SHEET_URLS = {
   hero: '/src/assets/images/hero_spritesheet_1797883388360.jpg',
@@ -94,6 +100,7 @@ export const SPRITE_SHEET_URLS = {
   wrath: '/src/assets/images/boss_wrath_sheet_1797884287539.jpg',
   despair: '/src/assets/images/boss_despair_sheet_1797883388690.jpg',
   bossesExtra: '/src/assets/images/bosses_extra_motion_sheet_1797919574932.jpg',
+  storyFlash: '/src/assets/images/story_flash_sheet_1797921250776.jpg',
   letterBg: LETTER_PARCHMENT_URL,
 } as const;
 
@@ -428,6 +435,8 @@ export function getSpritePack(): SpriteSheetPack {
       wrath: [],
       despair: [],
       bossesExtra: [],
+      storyFlash: [],
+      storyFlashUrls: [],
     };
   }
 
@@ -468,6 +477,7 @@ export function getSpritePack(): SpriteSheetPack {
         weaponIconsImg,
         worldObstaclesImg,
         storyCollectiblesImg,
+        storyFlashImg,
         fireTorchImg,
         slashVfxImg,
       ] = await Promise.all([
@@ -477,6 +487,7 @@ export function getSpritePack(): SpriteSheetPack {
         loadImage(SPRITE_SHEET_URLS.weaponIcons),
         loadImage(SPRITE_SHEET_URLS.worldObstacles),
         loadImage(SPRITE_SHEET_URLS.storyCollectibles),
+        loadImage(SPRITE_SHEET_URLS.storyFlash),
         loadImage(SPRITE_SHEET_URLS.fireTorch),
         loadImage(SPRITE_SHEET_URLS.slashVfx),
       ]);
@@ -532,6 +543,18 @@ export function getSpritePack(): SpriteSheetPack {
         const rows = sliceSheetByRows(storyCollectiblesImg, 2, 4, { cellInset: 3 });
         cachedPack.collectiblesFrameA = rows[0] ?? [];
         cachedPack.collectiblesFrameB = rows[1] ?? [];
+      }
+      if (storyFlashImg) {
+        const frames = sliceSheetByRows(storyFlashImg, 1, 4, { strictGrid: true, cellInset: 3 }).flat();
+        cachedPack.storyFlash = frames;
+        cachedPack.storyFlashUrls = frames.map((f) => {
+          if (f.w <= 4) return '';
+          try {
+            return f.canvas.toDataURL('image/png');
+          } catch {
+            return '';
+          }
+        });
       }
       await yieldToMain();
       if (fireTorchImg) {

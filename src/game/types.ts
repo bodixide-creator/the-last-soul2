@@ -275,6 +275,25 @@ export interface CutsceneActorState {
 export interface CutsceneBeat {
   /** Optional fallback image path (used in tests/metadata only, live scenes render directly in-world!) */
   image?: string;
+  /** Optional cinematic memory image flashed gently behind live characters (road headlights, hospital room, first morning) */
+  backdropFlash?: string;
+  /** Opacity of backdropFlash layer (default 0.58) */
+  backdropOpacity?: number;
+  /** Optional full-screen white flash transition (e.g., road crash climax) */
+  flashOverlay?: 'white' | 'none';
+  /** Optional floating story flash icon index (0=phone, 1=car, 2=mirror, 3=teacup) */
+  flashPropIndex?: 0 | 1 | 2 | 3;
+  /** Intentional silence beat styling */
+  isSilence?: boolean;
+  /** Optional friend phone message card displayed on final scene beat */
+  phoneMessage?: {
+    fromEn: string;
+    fromAr: string;
+    msgEn: string;
+    msgAr: string;
+    replyEn: string;
+    replyAr: string;
+  };
   effect: 'rain' | 'embers' | 'dust' | 'dawn' | 'none';
   mood: 'melancholy' | 'hope' | 'dawn' | 'tension';
   /** Live camera zoom multiplier (1.0 normal, 1.15–1.35 cinematic close-up) */
@@ -288,7 +307,7 @@ export interface CutsceneBeat {
   speaker: SpeakerId;
   en: string;
   ar: string;
-  soundCue?: 'phone' | 'train' | 'dawn' | 'ghost' | 'none';
+  soundCue?: 'phone' | 'train' | 'brake' | 'dawn' | 'ghost' | 'none';
 }
 
 export interface CutsceneDef {

@@ -1001,6 +1001,42 @@ export class AudioSystem {
     });
   }
 
+  public playBrakeScreech(): void {
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    // Filtered tire-on-wet-asphalt brake slide
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1750, t);
+    bp.frequency.exponentialRampToValueAtTime(760, t + 0.85);
+    bp.Q.value = 4.2;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.11, t + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.92);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.sfxGain);
+    if (this.reverbSend) g.connect(this.reverbSend);
+    src.start(t, Math.random() * 0.5, 0.95);
+
+    // Subtle deep low thump
+    const thump = this.ctx.createOscillator();
+    const tg = this.ctx.createGain();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(92, t + 0.52);
+    thump.frequency.exponentialRampToValueAtTime(28, t + 1.05);
+    tg.gain.setValueAtTime(0.001, t + 0.52);
+    tg.gain.linearRampToValueAtTime(0.24, t + 0.56);
+    tg.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+    thump.connect(tg);
+    tg.connect(this.sfxGain);
+    thump.start(t + 0.52);
+    thump.stop(t + 1.12);
+  }
+
   public dispose(): void {
     if (this.musicTimer !== null) {
       window.clearInterval(this.musicTimer);

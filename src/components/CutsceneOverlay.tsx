@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, FastForward } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FastForward, MessageCircle } from 'lucide-react';
 import { UI_STRINGS } from '../game/localization';
 import { getSpritePack, onSpritePackReady } from '../game/spriteImages';
 import type { ActiveCutsceneState, Language, SpeakerId } from '../game/types';
@@ -15,8 +15,10 @@ interface CutsceneOverlayProps {
  * Live In-World Cinematic Overlay:
  * Transparent center window reveals the real animated Canvas2D characters
  * (hero, mother, beloved) moving, turning, reaching, comforting, and waving
- * inside the actual game world. Only widescreen letterbox bars, subtle memory
- * tint, atmospheric particles, and a crafted dialogue box frame the scene.
+ * inside the actual game world. Supports cinematic memory backdrop flashes
+ * (rainy road headlights, hospital quiet room, sunlit first morning),
+ * full white-flash crash climax, floating story flash prop cards,
+ * intentional silence beats, and the final friend phone-message card.
  */
 export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
   cutscene,
@@ -35,6 +37,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
       hero: p.heroPortraitUrl,
       mother: p.motherPortraitUrl,
       love: p.lovePortraitUrl,
+      flashUrls: [...p.storyFlashUrls],
     };
   });
 
@@ -44,6 +47,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
         hero: p.heroPortraitUrl,
         mother: p.motherPortraitUrl,
         love: p.lovePortraitUrl,
+        flashUrls: [...p.storyFlashUrls],
       });
     });
   }, []);
@@ -70,6 +74,9 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
       ? portraits.hero
       : undefined;
 
+  const flashPropUrl =
+    beat.flashPropIndex !== undefined ? portraits.flashUrls[beat.flashPropIndex] : undefined;
+
   const particles = useMemo(
     () =>
       Array.from({ length: beat.effect === 'rain' ? 24 : beat.effect === 'none' ? 0 : 14 }).map(
@@ -94,10 +101,12 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
       : beat.memoryTint === 'pastRain'
       ? 'rgba(34, 52, 82, 0.18)'
       : beat.memoryTint === 'hopeDawn'
-      ? 'rgba(255, 206, 146, 0.12)'
+      ? 'rgba(255, 206, 146, 0.14)'
       : 'rgba(0, 0, 0, 0)';
 
   const accent = speakerAccent(beat.speaker);
+  const isWhiteFlash = beat.flashOverlay === 'white';
+  const isSilence = Boolean(beat.isSilence);
 
   return (
     <div
@@ -106,21 +115,51 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
       data-testid="cutscene-overlay"
       onClick={onAdvance}
     >
-      {/* Subtle flashback wash & soft vignette (leaves live animated characters crystal clear!) */}
-      <div
-        className="absolute inset-0 pointer-events-none transition-colors duration-700"
-        style={{ backgroundColor: memoryTintStyle }}
-      />
-      <div
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            'radial-gradient(ellipse at center, rgba(0,0,0,0) 48%, rgba(4,5,9,0.58) 100%)',
-        }}
-      />
+      {/* Optional cinematic backdrop flash (rainy road headlights, hospital room, first morning) */}
+      {beat.backdropFlash && (
+        <div
+          key={beat.backdropFlash}
+          className="absolute inset-0 pointer-events-none transition-opacity duration-700"
+          style={{ opacity: beat.backdropOpacity ?? 0.62 }}
+        >
+          <img
+            src={beat.backdropFlash}
+            alt=""
+            className="w-full h-full object-cover"
+          />
+        </div>
+      )}
+
+      {/* Full-screen white flash transition for road accident climax */}
+      {isWhiteFlash && (
+        <div
+          className="absolute inset-0 pointer-events-none transition-opacity duration-500"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, rgba(255,255,255,0.98) 0%, rgba(244,247,252,0.94) 100%)',
+          }}
+        />
+      )}
+
+      {/* Subtle flashback wash & soft vignette */}
+      {!isWhiteFlash && (
+        <>
+          <div
+            className="absolute inset-0 pointer-events-none transition-colors duration-700"
+            style={{ backgroundColor: memoryTintStyle }}
+          />
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                'radial-gradient(ellipse at center, rgba(0,0,0,0) 46%, rgba(4,5,9,0.62) 100%)',
+            }}
+          />
+        </>
+      )}
 
       {/* Lightweight live particles over the scene */}
-      {particles.length > 0 && (
+      {particles.length > 0 && !isWhiteFlash && (
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
           {particles.map((pt) => (
             <span
@@ -171,6 +210,54 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
         </button>
       </div>
 
+      {/* Center floating story artifacts (prop flash card OR final friend phone message card) */}
+      <div className="relative z-10 flex-1 flex items-center justify-center pointer-events-none px-4">
+        {flashPropUrl && !beat.phoneMessage && (
+          <div
+            className="w-24 h-24 md:w-28 md:h-28 p-2 border bg-[#07090d]/82 shadow-2xl animate-subtle-in self-start mt-6"
+            style={{ borderColor: `${accent}66` }}
+          >
+            <img
+              src={flashPropUrl}
+              alt=""
+              className="w-full h-full object-contain game-canvas-pixel"
+            />
+          </div>
+        )}
+
+        {beat.phoneMessage && (
+          <div
+            className="w-full max-w-sm border rounded-lg p-4 md:p-5 bg-[#0c1018]/94 shadow-2xl animate-subtle-in"
+            style={{
+              borderColor: 'rgba(236, 217, 180, 0.42)',
+              boxShadow: '0 22px 54px rgba(0,0,0,0.62)',
+            }}
+            data-testid="cutscene-phone-card"
+          >
+            <div className="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-[#e8dcc2]/15">
+              <div className="flex items-center gap-2 text-[#ecd4a2]">
+                <MessageCircle className="w-4 h-4" />
+                <span className="text-xs font-semibold tracking-[0.1em]">
+                  {isRtl ? beat.phoneMessage.fromAr : beat.phoneMessage.fromEn}
+                </span>
+              </div>
+              <span className="text-[11px] font-mono text-[#a6aebd]">08:12 AM</span>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="max-w-[92%] px-3.5 py-2.5 rounded-md bg-[#182130] border border-[#9cc8f0]/25 text-sm leading-relaxed text-[#f0f4fa]">
+                {isRtl ? beat.phoneMessage.msgAr : beat.phoneMessage.msgEn}
+              </div>
+              <div className="flex justify-end">
+                <div className="max-w-[90%] px-3.5 py-2.5 rounded-md bg-[#3c3424] border border-[#ecd4a2]/40 text-sm leading-relaxed text-[#fff6e3]">
+                  {isRtl ? beat.phoneMessage.replyAr : beat.phoneMessage.replyEn}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Bottom crafted dialogue box + letterbox bar */}
       <div className="relative z-10 flex flex-col items-center animate-letterbox-bottom">
         {/* Crafted Ornate Dialogue Box */}
@@ -178,8 +265,9 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
           <div
             className="relative flex items-end gap-4 px-5 py-4 md:px-6 md:py-5 border animate-subtle-in"
             style={{
-              background:
-                'linear-gradient(180deg, rgba(11, 14, 21, 0.9) 0%, rgba(6, 8, 12, 0.96) 100%)',
+              background: isSilence
+                ? 'linear-gradient(180deg, rgba(11, 14, 21, 0.72) 0%, rgba(6, 8, 12, 0.84) 100%)'
+                : 'linear-gradient(180deg, rgba(11, 14, 21, 0.9) 0%, rgba(6, 8, 12, 0.96) 100%)',
               borderColor: `${accent}55`,
               boxShadow: '0 12px 38px rgba(0,0,0,0.68)',
             }}
@@ -203,7 +291,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
             />
 
             {/* Real Character Portrait Badge */}
-            {portraitUrl && (
+            {portraitUrl && !isSilence && (
               <div
                 className="hidden sm:flex shrink-0 w-16 h-16 md:w-20 md:h-20 items-end justify-center overflow-hidden border"
                 style={{
@@ -222,7 +310,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
             )}
 
             <div className="flex-1 min-w-0">
-              {ui.speakers[beat.speaker] && (
+              {ui.speakers[beat.speaker] && !isSilence && (
                 <div className="flex items-center gap-2 mb-1.5">
                   <span
                     className="font-display-auto text-xs md:text-sm font-semibold tracking-[0.14em]"
@@ -236,7 +324,11 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
                   />
                 </div>
               )}
-              <p className="text-base sm:text-lg md:text-xl leading-relaxed text-[#f7f1e4] min-h-[2.6em]">
+              <p
+                className={`text-base sm:text-lg md:text-xl leading-relaxed min-h-[2.4em] ${
+                  isSilence ? 'text-center tracking-[0.3em] text-[#cbd2df]/80' : 'text-[#f7f1e4]'
+                }`}
+              >
                 {cutscene.visibleText}
                 {!cutscene.complete && (
                   <span
