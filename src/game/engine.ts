@@ -917,6 +917,10 @@ export class GameEngine {
     this.setMode('credits');
   }
 
+  public playUiSound(confirm: boolean): void {
+    this.audio.playMenuClick(confirm);
+  }
+
   public advanceDialogue(): void {
     if (!this.dialogue) return;
     if (!this.dialogue.complete) {
@@ -1970,9 +1974,9 @@ export class GameEngine {
   }
 
   private getSolids(): SolidSurface[] {
-    const bossActive = Boolean(this.boss && this.boss.active && !this.boss.defeated);
     const base: SolidSurface[] = this.area.platforms.filter((p) => {
-      if (p.bossGate) return bossActive;
+      // Never trap the player inside the boss arena — allow free backtracking to view the world!
+      if (p.bossGate) return false;
       if (p.puzzleGateId) return !this.solvedGates.has(p.puzzleGateId);
       return true;
     });
@@ -2032,27 +2036,30 @@ export class GameEngine {
             Math.abs(pFootY - def.y) <= 8;
           if (standing) {
             ob.crumbleState = 'shaking';
-            ob.crumbleTimer = 0.65;
+            ob.crumbleTimer = 0.7;
             ob.warning = true;
+            this.audio.playLand(false);
+            this.spawnParticles(def.x + def.w / 2, def.y + 10, 5, '#8c725e', 70, 90, 2.5, 0.3);
           }
         } else if (ob.crumbleState === 'shaking') {
           ob.crumbleTimer -= dt;
           ob.shakeOffset = Math.sin(this.time * 52) * 3.5;
           if (ob.crumbleTimer <= 0) {
             ob.crumbleState = 'fallen';
-            ob.crumbleTimer = 3.1;
+            ob.crumbleTimer = 2.9;
             ob.fallen = true;
             ob.warning = false;
             ob.shakeOffset = 0;
-            this.spawnParticles(def.x + def.w / 2, def.y + 8, 10, '#6e5645', 140, 260, 3.5, 0.5);
+            this.spawnParticles(def.x + def.w / 2, def.y + 8, 12, '#6e5645', 140, 260, 3.5, 0.5);
           }
         } else {
           ob.crumbleTimer -= dt;
-          ob.alpha = Math.max(0.14, 1 - Math.min(1, ob.crumbleTimer));
+          ob.alpha = Math.max(0.16, 1 - Math.min(1, ob.crumbleTimer));
           if (ob.crumbleTimer <= 0) {
             ob.crumbleState = 'solid';
             ob.fallen = false;
             ob.alpha = 1;
+            this.spawnParticles(def.x + def.w / 2, def.y + 6, 8, '#c8b498', 80, -70, 2.4, 0.35);
           }
         }
       } else if (def.kind === 'pendulum') {
@@ -2069,9 +2076,11 @@ export class GameEngine {
         ob.warning = phase >= 0.5 && phase < 0.68;
         ob.active = phase >= 0.68;
         if (!p.dead && ob.active) {
-          const spikeBox: Rect = { x: def.x + 6, y: def.y + 6, w: def.w - 12, h: def.h - 6 };
+          const spikeBox: Rect = { x: def.x + 8, y: def.y + 8, w: def.w - 16, h: def.h - 8 };
           if (rectsOverlap(pBox, spikeBox)) {
             this.damagePlayer(def.damage ?? 14, -p.facing);
+            p.vy = Math.min(p.vy, -320); // Fair upward hop so player doesn't get trapped on spikes!
+            this.spawnParticles(pCenterX, def.y + 6, 6, '#dfe6f0', 110, -140, 2.5, 0.35);
           }
         }
       } else if (def.kind === 'crusher') {
@@ -2093,8 +2102,11 @@ export class GameEngine {
           ob.shakeOffset = 0;
           ob.active = true;
           if (t > 0.9 && ob.prevY < def.y + range * 0.9) {
-            this.addShake(0.18);
-            this.spawnParticles(def.x + def.w / 2, def.y + def.h + range, 8, '#8a8f99', 150, -60, 3, 0.35);
+            this.spawnParticles(def.x + def.w / 2, def.y + def.h + range, 12, '#8a8f99', 165, -80, 3.2, 0.42);
+            if (Math.abs(pCenterX - (def.x + def.w / 2)) < 460) {
+              this.addShake(0.2);
+              this.audio.playLand(true);
+            }
           }
         } else if (phase < 0.78) {
           ob.y = def.y + range;
@@ -2110,6 +2122,7 @@ export class GameEngine {
           const blockBox: Rect = { x: ob.x + 6, y: ob.y + 8, w: def.w - 12, h: def.h - 8 };
           if (rectsOverlap(pBox, blockBox)) {
             this.damagePlayer(def.damage ?? 22, pCenterX >= ob.x + def.w / 2 ? 1 : -1);
+            p.vy = Math.min(p.vy, -240);
           }
         }
       }
@@ -2662,7 +2675,9 @@ export class GameEngine {
         return true;
       }
       if (prop.dialogueId) {
+        p.facing = prop.x + prop.w / 2 >= p.x + p.w / 2 ? 1 : -1;
         p.anim = { name: 'interact', frame: 0, timer: 0 };
+        this.spawnParticles(prop.x + prop.w / 2, prop.y + prop.h * 0.45, 7, '#e8d8b4', 65, -55, 2.2, 0.4);
         this.startDialogue(prop.dialogueId);
         return true;
       }
@@ -3421,9 +3436,17 @@ export class GameEngine {
     const lookAhead = this.player.facing * 95;
     let targetX = this.player.x + lookAhead - vw * 0.44;
     if (this.boss && this.boss.active && !this.boss.defeated) {
-      const centerArena = (this.boss.def.arenaMinX + this.boss.def.arenaMaxX) / 2;
-      targetX = centerArena - vw / 2;
-      this.camZoom = approach(this.camZoom, 0.96, dt * 0.35);
+      // Smoothly keep tracking the player even during boss fights, blending softly toward the boss when nearby
+      const pCenter = this.player.x + this.player.w / 2;
+      const bCenter = this.boss.x + this.boss.w / 2;
+      const dist = Math.abs(pCenter - bCenter);
+      if (dist < vw * 0.72) {
+        const weight = 0.22 * (1 - dist / (vw * 0.72));
+        targetX = pCenter * (1 - weight) + bCenter * weight + lookAhead * 0.45 - vw * 0.46;
+      } else {
+        targetX = pCenter + lookAhead * 0.65 - vw * 0.45;
+      }
+      this.camZoom = approach(this.camZoom, 0.98, dt * 0.35);
     } else {
       this.camZoom = approach(this.camZoom, 1.0, dt * 0.4);
     }
@@ -3433,7 +3456,7 @@ export class GameEngine {
     if (Math.abs(diff) < 0.5) {
       this.camX = targetX;
     } else {
-      const t = 1 - Math.exp(-6.5 * dt);
+      const t = 1 - Math.exp(-7.2 * dt);
       this.camX += diff * t;
     }
     this.camY = 0;
@@ -3763,15 +3786,11 @@ export class GameEngine {
       }
 
       if (pl.bossGate) {
-        ctx.fillStyle = '#241d21';
-        ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
-        ctx.fillStyle = '#5c5257';
-        for (let gy = pl.y + 12; gy < pl.y + pl.h; gy += 28) {
-          ctx.fillRect(pl.x + 3, gy, pl.w - 6, 6);
-          ctx.fillStyle = '#807278';
-          ctx.fillRect(pl.x + 3, gy, pl.w - 6, 2);
-          ctx.fillStyle = '#5c5257';
-        }
+        // Non-blocking translucent threshold mist so the player always sees the boss territory and can retreat freely
+        ctx.fillStyle = 'rgba(130, 148, 178, 0.14)';
+        ctx.fillRect(pl.x + 6, pl.y, 4, pl.h);
+        ctx.fillStyle = 'rgba(205, 220, 240, 0.24)';
+        ctx.fillRect(pl.x + 7, pl.y, 2, pl.h);
         continue;
       }
 

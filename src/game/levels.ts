@@ -1206,7 +1206,175 @@ export const AREAS: Record<AreaId, AreaDef> = {
   },
 };
 
+interface TrapCorridorSpec {
+  atX: number;
+  delta: number;
+  obstacle: Omit<import('./types').ObstacleDef, 'x'>;
+}
+
+const REPLACED_TRAP_IDS = new Set([
+  'w_ob_spike1', 'w_ob_pend1', 'w_ob_spike2',
+  'c_ob_spike1', 'c_ob_pend1', 'c_ob_crush1', 'c_ob_spike2',
+  'st_ob_spike1', 'st_ob_pend1', 'st_ob_crush1',
+  'v_ob_pend1', 'v_ob_spike1', 'v_ob_crush1', 'v_ob_pend2',
+  'sw_ob_spike1', 'sw_ob_pend1', 'sw_ob_crush1', 'sw_ob_spike2',
+  'ft_ob_pend1', 'ft_ob_crush1', 'ft_ob_spike1', 'ft_ob_pend2', 'ft_ob_crush2',
+  'vd_ob_pend1', 'vd_ob_spike1',
+]);
+
+const STAGE_CORRIDORS: Partial<Record<AreaId, TrapCorridorSpec[]>> = {
+  woods: [
+    { atX: 1350, delta: 280, obstacle: { id: 'w_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 3.2, phase: 0.2, damage: 14 } },
+    { atX: 3565, delta: 320, obstacle: { id: 'w_ob_pend1', kind: 'pendulum', y: 232, w: 72, h: 254, range: 0.72, period: 2.8, phase: 0, damage: 16 } },
+    { atX: 4190, delta: 280, obstacle: { id: 'w_ob_spike2', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 2.9, phase: 0.5, damage: 14 } },
+  ],
+  city: [
+    { atX: 1530, delta: 280, obstacle: { id: 'c_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 2.8, phase: 0, damage: 16 } },
+    { atX: 1825, delta: 320, obstacle: { id: 'c_ob_pend1', kind: 'pendulum', y: 230, w: 74, h: 256, range: 0.76, period: 2.5, phase: 0.25, damage: 18 } },
+    { atX: 3590, delta: 280, obstacle: { id: 'c_ob_crush1', kind: 'crusher', y: 316, w: 84, h: 68, range: 136, period: 3.4, phase: 0.1, damage: 22 } },
+    { atX: 3980, delta: 260, obstacle: { id: 'c_ob_spike2', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 2.6, phase: 0.6, damage: 16 } },
+  ],
+  station: [
+    { atX: 1680, delta: 280, obstacle: { id: 'st_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 3.0, phase: 0.2, damage: 14 } },
+    { atX: 1985, delta: 320, obstacle: { id: 'st_ob_pend1', kind: 'pendulum', y: 232, w: 72, h: 254, range: 0.72, period: 2.7, phase: 0.5, damage: 18 } },
+    { atX: 3130, delta: 280, obstacle: { id: 'st_ob_crush1', kind: 'crusher', y: 316, w: 80, h: 68, range: 136, period: 3.3, phase: 0.35, damage: 20 } },
+  ],
+  valley: [
+    { atX: 1840, delta: 320, obstacle: { id: 'v_ob_pend1', kind: 'pendulum', y: 230, w: 74, h: 256, range: 0.78, period: 2.4, phase: 0, damage: 20 } },
+    { atX: 2100, delta: 280, obstacle: { id: 'v_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 112, h: 28, period: 2.6, phase: 0.4, damage: 18 } },
+    { atX: 3620, delta: 280, obstacle: { id: 'v_ob_crush1', kind: 'crusher', y: 316, w: 86, h: 68, range: 136, period: 3.0, phase: 0.2, damage: 24 } },
+    { atX: 4070, delta: 320, obstacle: { id: 'v_ob_pend2', kind: 'pendulum', y: 232, w: 72, h: 254, range: 0.74, period: 2.5, phase: 0.6, damage: 20 } },
+  ],
+  swamp: [
+    { atX: 1910, delta: 280, obstacle: { id: 'sw_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 112, h: 28, period: 2.7, phase: 0.15, damage: 18 } },
+    { atX: 2195, delta: 320, obstacle: { id: 'sw_ob_pend1', kind: 'pendulum', y: 232, w: 74, h: 254, range: 0.76, period: 2.6, phase: 0.3, damage: 20 } },
+    { atX: 3800, delta: 280, obstacle: { id: 'sw_ob_crush1', kind: 'crusher', y: 316, w: 84, h: 68, range: 136, period: 2.9, phase: 0.5, damage: 24 } },
+    { atX: 4190, delta: 260, obstacle: { id: 'sw_ob_spike2', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 2.5, phase: 0.7, damage: 18 } },
+  ],
+  fortress: [
+    { atX: 1525, delta: 320, obstacle: { id: 'ft_ob_pend1', kind: 'pendulum', y: 230, w: 76, h: 256, range: 0.8, period: 2.3, phase: 0, damage: 22 } },
+    { atX: 1825, delta: 280, obstacle: { id: 'ft_ob_crush1', kind: 'crusher', y: 316, w: 86, h: 68, range: 136, period: 2.7, phase: 0.4, damage: 26 } },
+    { atX: 3365, delta: 280, obstacle: { id: 'ft_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 112, h: 28, period: 2.4, phase: 0.25, damage: 20 } },
+    { atX: 3680, delta: 320, obstacle: { id: 'ft_ob_pend2', kind: 'pendulum', y: 230, w: 76, h: 256, range: 0.78, period: 2.2, phase: 0.55, damage: 22 } },
+    { atX: 4090, delta: 280, obstacle: { id: 'ft_ob_crush2', kind: 'crusher', y: 316, w: 86, h: 68, range: 136, period: 2.6, phase: 0.15, damage: 26 } },
+  ],
+  void: [
+    { atX: 1740, delta: 320, obstacle: { id: 'vd_ob_pend1', kind: 'pendulum', y: 230, w: 74, h: 256, range: 0.76, period: 2.3, phase: 0.2, damage: 22 } },
+    { atX: 2340, delta: 260, obstacle: { id: 'vd_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 2.4, phase: 0.6, damage: 20 } },
+  ],
+};
+
+function applyStageWideningAndCorridors() {
+  for (const [id, area] of Object.entries(AREAS) as [AreaId, AreaDef][]) {
+    // 1. Give narrow one-way platforms a touch more landing width for smoother flow.
+    for (const p of area.platforms) {
+      if (p.oneWay && p.w >= 140 && p.w <= 190) {
+        p.x -= 10;
+        p.w += 20;
+      }
+    }
+
+    // 2. Give gap-adjacent checkpoints a generous solid landing margin.
+    const cpAdjust: Record<string, number> = {
+      cp_woods_2: 3340,
+      cp_city_1: 1240,
+      cp_station_1: 1270,
+      cp_swamp_1: 1600,
+      cp_swamp_2: 3460,
+      cp_fort_1: 1200,
+      cp_rooftop_1: 1200,
+    };
+    for (const cp of area.checkpoints) {
+      if (cpAdjust[cp.id] !== undefined) cp.x = cpAdjust[cp.id];
+    }
+
+    const corridors = STAGE_CORRIDORS[id];
+    if (!corridors || !corridors.length) continue;
+
+    // 3. Remove old misplaced traps before inserting clean widened trap corridors.
+    area.obstacles = (area.obstacles ?? []).filter((o) => !REPLACED_TRAP_IDS.has(o.id));
+
+    // Process from largest X to smallest X so earlier cuts never invalidate remaining cut coordinates.
+    const sorted = [...corridors].sort((a, b) => b.atX - a.atX);
+    for (const { atX, delta, obstacle } of sorted) {
+      area.width += delta;
+
+      for (const p of area.platforms) {
+        if (!p.oneWay && !p.bossGate && p.x < atX && p.x + p.w > atX) {
+          p.w += delta;
+        } else if (p.x >= atX) {
+          p.x += delta;
+        }
+      }
+      for (const prop of area.props) {
+        if (prop.x >= atX) prop.x += delta;
+      }
+      for (const cp of area.checkpoints) {
+        if (cp.x >= atX) cp.x += delta;
+      }
+      for (const mem of area.memories) {
+        if (mem.x >= atX) mem.x += delta;
+      }
+      for (const node of area.puzzleNodes ?? []) {
+        if (node.x >= atX) node.x += delta;
+      }
+      for (const wp of area.weaponPickups ?? []) {
+        if (wp.x >= atX) wp.x += delta;
+      }
+      for (const en of area.enemies) {
+        if (en.x >= atX) {
+          en.x += delta;
+          en.patrolMinX += delta;
+          en.patrolMaxX += delta;
+        } else {
+          // Keep enemies patrolling left of the cut outside the dedicated trap corridor.
+          en.patrolMaxX = Math.min(en.patrolMaxX, atX - 24);
+          if (en.x > en.patrolMaxX) en.x = en.patrolMaxX;
+        }
+      }
+      for (const g of area.ghosts) {
+        if (g.x >= atX) g.x += delta;
+        if (g.triggerX >= atX) g.triggerX += delta;
+      }
+      for (const c of area.cutscenes ?? []) {
+        if (c.triggerX >= atX) c.triggerX += delta;
+      }
+      for (const ob of area.obstacles) {
+        if (ob.x >= atX) ob.x += delta;
+      }
+      if (area.boss) {
+        if (area.boss.spawnX >= atX) area.boss.spawnX += delta;
+        if (area.boss.arenaMinX >= atX) area.boss.arenaMinX += delta;
+        if (area.boss.arenaMaxX >= atX) area.boss.arenaMaxX += delta;
+        if (area.boss.triggerX >= atX) area.boss.triggerX += delta;
+      }
+      if (area.hasExitDoor && area.hasExitDoor.x >= atX) {
+        area.hasExitDoor.x += delta;
+      }
+
+      // Drop the trap squarely in the center of its newly widened open corridor.
+      const centerX = atX + Math.round(delta / 2);
+      const placedX = obstacle.kind === 'pendulum' ? centerX : centerX - Math.round(obstacle.w / 2);
+      area.obstacles.push({ ...obstacle, x: placedX });
+
+      // Add a subtle wall/floor torch on the entry lip for clear visual signposting (not in void).
+      if (id !== 'void') {
+        area.props.push({
+          id: `${obstacle.id}_marker`,
+          kind: id === 'station' ? 'lantern' : 'torch',
+          x: atX + 18,
+          y: GROUND_Y - (id === 'station' ? 120 : 64),
+          w: id === 'station' ? 24 : 20,
+          h: id === 'station' ? 120 : 64,
+          layer: 'back',
+        });
+      }
+    }
+  }
+}
+
+applyStageWideningAndCorridors();
+
 export const ALL_MEMORIES = Object.values(AREAS).flatMap((area) =>
   area.memories.map((m) => ({ ...m, areaId: area.id }))
 );
-

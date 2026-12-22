@@ -111,6 +111,9 @@ export interface UiStrings {
   controllerConnectedToast: string;
   psConnectedToast: string;
   controllerDisconnectedToast: string;
+  menuNavHint: string;
+  menuPadHintPs: string;
+  menuPadHintStd: string;
   switchWeaponHint: string;
   soulsLabel: string;
   mendAction: string;
@@ -260,6 +263,9 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     controllerConnectedToast: 'Controller Connected',
     psConnectedToast: 'PlayStation Controller Connected (DualSense/DualShock)',
     controllerDisconnectedToast: 'Controller Disconnected',
+    menuNavHint: '↑/↓ Navigate · Enter Select · Esc Back · Controller supported',
+    menuPadHintPs: 'D-Pad / Stick Navigate · ✕ Select · ○ Back · L1/R1 Language',
+    menuPadHintStd: 'D-Pad / Stick Navigate · A Select · B Back · LB/RB Language',
     switchWeaponHint: '1-4 / L2-R2 Switch',
     soulsLabel: 'SOULS',
     mendAction: 'Mend',
@@ -436,6 +442,9 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     controllerConnectedToast: 'تم توصيل يد التحكم',
     psConnectedToast: 'تم توصيل يد بلايستيشن بنجاح (DualSense/DualShock)',
     controllerDisconnectedToast: 'تم فصل يد التحكم',
+    menuNavHint: '↑/↓ تنقل · Enter اختيار · Esc رجوع · يد التحكم مدعومة',
+    menuPadHintPs: 'الأسهم / العصا للتنقل · ✕ اختيار · ○ رجوع · L1/R1 اللغة',
+    menuPadHintStd: 'الأسهم / العصا للتنقل · A اختيار · B رجوع · LB/RB اللغة',
     switchWeaponHint: '1-4 / L2-R2 تبديل',
     soulsLabel: 'الأرواح',
     mendAction: 'ترميم',

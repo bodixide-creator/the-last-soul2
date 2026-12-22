@@ -25,6 +25,14 @@ import { CUTSCENES } from './cutscenes';
 import { DIALOGUES, UI_STRINGS } from './localization';
 import { AREAS, ALL_MEMORIES, TOTAL_MEMORIES_COUNT } from './levels';
 import { WEAPONS, WEAPON_ORDER } from './weapons';
+import {
+  advanceRepeatTimer,
+  getFirstEnabledIndex,
+  readMenuHorizontalDir,
+  readMenuVerticalDir,
+  stepMenuIndex,
+  stepSliderValue,
+} from './menuNav';
 
 test('clampDt caps large frame hiccups and rejects negatives', () => {
   assert.equal(clampDt(0.016), 0.016);
@@ -265,7 +273,7 @@ test('all story cutscenes have bilingual beats, live animated actors, and valid 
   for (const id of ids) {
     const cs = CUTSCENES[id];
     assert.ok(cs.titleEn.trim() && cs.titleAr.trim(), `Missing title in cutscene ${id}`);
-    assert.ok(cs.beats.length >= 2, `Cutscene ${id} should have multiple beats`);
+    assert.ok(cs.beats.length >= 5, `Cutscene ${id} should have at least 5 detailed beats`);
     for (const beat of cs.beats) {
       assert.ok(Array.isArray(beat.actors) && beat.actors.length >= 1, `Missing live actors in ${id}`);
       assert.ok(beat.camZoom >= 1 && beat.camZoom <= 1.6, `Unexpected camZoom in ${id}`);
@@ -274,6 +282,13 @@ test('all story cutscenes have bilingual beats, live animated actors, and valid 
       }
       if (beat.backdropFlash) {
         assert.ok(beat.backdropFlash.startsWith('/src/assets/images/'), `Bad backdropFlash path in ${id}`);
+      }
+      if (beat.panelSheet) {
+        assert.ok(beat.panelSheet.startsWith('/src/assets/images/'), `Bad panelSheet path in ${id}`);
+        assert.ok(
+          beat.panelIndex !== undefined && beat.panelIndex >= 0 && beat.panelIndex <= 7,
+          `Invalid panelIndex in ${id}`
+        );
       }
       assert.ok(beat.en.trim() && beat.ar.trim(), `Missing beat text in ${id}`);
     }
@@ -339,6 +354,46 @@ test('dynamic level obstacles stay within area bounds and have valid dimensions'
     }
   }
   assert.ok(obstacleCount >= 30, `Expected rich obstacle variety across campaign, got ${obstacleCount}`);
+});
+
+test('all level traps sit in clear, widened corridors with zero overlaps', () => {
+  for (const area of Object.values(AREAS)) {
+    const obstacles = area.obstacles ?? [];
+    if (!obstacles.length) continue;
+    const blockers = [
+      { kind: 'spawn', id: 'spawn', x: area.spawnX, margin: 150 },
+      ...area.checkpoints.map((c) => ({ kind: 'cp', id: c.id, x: c.x, margin: 105 })),
+      ...area.memories.map((m) => ({ kind: 'mem', id: m.id, x: m.x, margin: 80 })),
+      ...(area.puzzleNodes ?? []).map((p) => ({ kind: 'puz', id: p.id, x: p.x, margin: 80 })),
+      ...area.enemies.map((e) => ({ kind: 'en', id: e.id, x: e.x, margin: 75 })),
+      ...(area.ghosts ?? []).map((g) => ({ kind: 'gh', id: g.id, x: g.x, margin: 80 })),
+    ];
+
+    for (const ob of obstacles) {
+      if (ob.kind === 'movingPlatform' || ob.kind === 'crumbleBridge') {
+        const left = area.platforms.find((p) => !p.oneWay && !p.bossGate && p.x + p.w <= ob.x + 15 && p.x + p.w >= ob.x - 40);
+        const right = area.platforms.find((p) => !p.oneWay && !p.bossGate && p.x >= ob.x + ob.w - 15 && p.x <= ob.x + ob.w + 40);
+        assert.ok(left && right, `Gap obstacle ${area.id}/${ob.id} is not aligned with solid edges`);
+      } else {
+        const cx = ob.kind === 'pendulum' ? ob.x : ob.x + ob.w / 2;
+        const hw = ob.kind === 'pendulum' ? 80 : ob.w / 2;
+        const ox1 = cx - hw;
+        const ox2 = cx + hw;
+        const hasGround = area.platforms.some((p) => !p.oneWay && !p.bossGate && p.x <= ox1 && p.x + p.w >= ox2);
+        assert.ok(hasGround, `Trap ${area.id}/${ob.id} lacks full solid ground underneath`);
+        const cutsOneWay = area.platforms.some(
+          (p) => p.oneWay && p.x < ox2 && p.x + p.w > ox1 && p.y >= ob.y - 10 && p.y <= ob.y + ob.h + 150
+        );
+        assert.ok(!cutsOneWay, `Trap ${area.id}/${ob.id} cuts through an overhead one-way platform`);
+        for (const b of blockers) {
+          assert.ok(
+            Math.abs(b.x - cx) >= hw + b.margin,
+            `Trap ${area.id}/${ob.id} is too close to ${b.kind}:${b.id}`
+          );
+        }
+      }
+    }
+  }
 });
 
 test('Arabic localization, dialogues, cutscenes, and memories stay in clear Modern Standard Arabic', () => {
@@ -414,3 +469,36 @@ test('Arabic localization, dialogues, cutscenes, and memories stay in clear Mode
     }
   }
 });
+
+test('menu gamepad navigation skips disabled items, wraps cleanly, and repeats smoothly', () => {
+  const items = [{ disabled: true }, {}, {}, { disabled: true }, {}];
+  assert.equal(getFirstEnabledIndex(items), 1);
+  assert.equal(getFirstEnabledIndex([{ disabled: true }, { disabled: true }]), -1);
+
+  assert.equal(stepMenuIndex(1, 1, items), 2);
+  assert.equal(stepMenuIndex(2, 1, items), 4);
+  assert.equal(stepMenuIndex(4, 1, items), 1);
+  assert.equal(stepMenuIndex(1, -1, items), 4);
+
+  const buttons = Array.from({ length: 16 }, () => ({ pressed: false }));
+  assert.equal(readMenuVerticalDir({ axes: [0, 0], buttons }), 0);
+  assert.equal(readMenuVerticalDir({ axes: [0, -0.8], buttons }), -1);
+  assert.equal(readMenuVerticalDir({ axes: [0, 0.8], buttons }), 1);
+
+  const dDown = buttons.map((b, i) => ({ pressed: i === 13 }));
+  assert.equal(readMenuVerticalDir({ axes: [0, 0], buttons: dDown }), 1);
+  const dRight = buttons.map((b, i) => ({ pressed: i === 15 }));
+  assert.equal(readMenuHorizontalDir({ axes: [0, 0], buttons: dRight }), 1);
+
+  assert.equal(stepSliderValue(0.5, 1), 0.55);
+  assert.equal(stepSliderValue(0.98, 1), 1);
+  assert.equal(stepSliderValue(0.02, -1), 0);
+
+  const first = advanceRepeatTimer(true, 1, 0, 0.016);
+  assert.equal(first.trigger, true);
+  const waiting = advanceRepeatTimer(false, 1, first.nextTimer, 0.1);
+  assert.equal(waiting.trigger, false);
+  const repeated = advanceRepeatTimer(false, 1, waiting.nextTimer, 0.35);
+  assert.equal(repeated.trigger, true);
+});
+

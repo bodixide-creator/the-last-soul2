@@ -1904,8 +1904,13 @@ export function drawObstacle(
     const pivotY = def.y;
     const len = def.h;
     ctx.translate(pivotX, pivotY);
-    // Anchor bracket
-    px(ctx, -10, -6, 20, 10, '#3a404c');
+    // Overhead iron & masonry support beam so the pendulum never floats in mid-air
+    px(ctx, -42, -16, 84, 14, '#272b35');
+    px(ctx, -40, -14, 80, 3, '#4c5466');
+    px(ctx, -6, -pivotY, 12, pivotY - 12, 'rgba(34, 39, 49, 0.72)');
+    // Anchor bracket & pivot bolt
+    px(ctx, -12, -6, 24, 12, '#3a404c');
+    px(ctx, -4, -3, 8, 6, '#909aad');
     ctx.rotate(st.angle);
     // Chain & rod
     ctx.strokeStyle = '#5c6370';
@@ -1916,7 +1921,7 @@ export function drawObstacle(
     ctx.stroke();
     // Danger glow at tip
     const bladeGlow = ctx.createRadialGradient(0, len, 4, 0, len, 42);
-    bladeGlow.addColorStop(0, 'rgba(220, 92, 92, 0.25)');
+    bladeGlow.addColorStop(0, 'rgba(220, 92, 92, 0.28)');
     bladeGlow.addColorStop(1, 'rgba(220, 92, 92, 0)');
     ctx.fillStyle = bladeGlow;
     ctx.beginPath();
@@ -1939,9 +1944,11 @@ export function drawObstacle(
     const oy = def.y;
     const count = Math.max(1, Math.round(def.w / 32));
     const segW = def.w / count;
+    // Recessed iron base strip embedded cleanly on ground
+    px(ctx, ox - 2, oy + def.h - 4, def.w + 4, 6, '#232832');
     // Warning crimson glow before popping up
     if (st.warning && !st.active) {
-      ctx.fillStyle = `rgba(224, 78, 78, ${0.3 + Math.sin(time * 28) * 0.18})`;
+      ctx.fillStyle = `rgba(224, 78, 78, ${0.32 + Math.sin(time * 28) * 0.18})`;
       ctx.fillRect(ox, oy + def.h - 10, def.w, 12);
     }
     const spikeFrame = st.active ? frames[2] : frames[1];
@@ -1964,12 +1971,25 @@ export function drawObstacle(
   } else if (def.kind === 'crusher') {
     const cx = st.x + st.shakeOffset;
     const cy = st.y;
-    // Guide chains above crusher
-    px(ctx, cx + 10, def.y - 120, 4, cy - (def.y - 120), '#4a505e');
-    px(ctx, cx + def.w - 14, def.y - 120, 4, cy - (def.y - 120), '#4a505e');
+    // Grounded ceiling mount gantry + heavy guide chains + faint slam lane rails
+    const landY = def.y + def.h + (def.range ?? 136);
+    ctx.strokeStyle = 'rgba(130, 142, 165, 0.18)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.moveTo(def.x + 2, def.y);
+    ctx.lineTo(def.x + 2, landY);
+    ctx.moveTo(def.x + def.w - 2, def.y);
+    ctx.lineTo(def.x + def.w - 2, landY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    px(ctx, def.x - 10, def.y - 148, def.w + 20, 14, '#242934');
+    px(ctx, def.x - 8, def.y - 146, def.w + 16, 3, '#4c5466');
+    px(ctx, def.x + 12, def.y - 134, 4, cy - (def.y - 134), '#555d6e');
+    px(ctx, def.x + def.w - 16, def.y - 134, 4, cy - (def.y - 134), '#555d6e');
     if (st.warning) {
-      ctx.fillStyle = 'rgba(235, 90, 76, 0.2)';
-      ctx.fillRect(cx - 2, cy + def.h, def.w + 4, (def.range ?? 160));
+      ctx.fillStyle = 'rgba(235, 90, 76, 0.22)';
+      ctx.fillRect(cx - 2, cy + def.h, def.w + 4, (def.range ?? 136));
     }
     if (frames[3] && frames[3].w > 4) {
       ctx.drawImage(frames[3].canvas, cx, cy, def.w, def.h);
@@ -1996,16 +2016,27 @@ export function drawObstacle(
   } else if (def.kind === 'crumbleBridge') {
     const bx = st.x + st.shakeOffset;
     const by = st.y;
-    if (frames[5] && frames[5].w > 4) {
-      ctx.drawImage(frames[5].canvas, bx, by - 2, def.w, def.h + 6);
-    } else {
-      px(ctx, bx, by, def.w, def.h, '#4a382c');
-      px(ctx, bx + 4, by + 2, def.w - 8, 3, '#6e5645');
-    }
-    if (st.warning && !st.fallen) {
-      ctx.strokeStyle = 'rgba(235, 190, 120, 0.55)';
+    if (st.fallen) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.2, st.alpha * 0.65);
+      ctx.strokeStyle = '#c8b498';
       ctx.lineWidth = 2;
-      ctx.strokeRect(bx, by, def.w, def.h);
+      ctx.setLineDash([6, 5]);
+      ctx.strokeRect(bx + 1, by + 1, def.w - 2, def.h - 2);
+      ctx.setLineDash([]);
+      ctx.restore();
+    } else {
+      if (frames[5] && frames[5].w > 4) {
+        ctx.drawImage(frames[5].canvas, bx, by - 2, def.w, def.h + 6);
+      } else {
+        px(ctx, bx, by, def.w, def.h, '#4a382c');
+        px(ctx, bx + 4, by + 2, def.w - 8, 3, '#6e5645');
+      }
+      if (st.warning) {
+        ctx.strokeStyle = 'rgba(235, 190, 120, 0.65)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx, by, def.w, def.h);
+      }
     }
   }
 

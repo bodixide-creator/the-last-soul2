@@ -18,6 +18,7 @@ import { UI_STRINGS } from './game/localization';
 import { formatPlaytime } from './game/physics';
 import { hasAnySave, loadSettings, saveSettings } from './game/storage';
 import type { GameSettings, HudSnapshot } from './game/types';
+import { useMenuController } from './hooks/useMenuController';
 
 type SubModal = 'none' | 'load' | 'save' | 'settings' | 'memories' | 'bag' | 'overwrite' | 'quit';
 
@@ -121,6 +122,54 @@ export default function App() {
     }
   };
 
+  const isMenuActive =
+    hud.mode === 'title' ||
+    hud.mode === 'paused' ||
+    hud.mode === 'gameover' ||
+    hud.mode === 'credits' ||
+    subModal !== 'none' ||
+    (hud.mode === 'ending' && hud.endingPhase?.stage === 'title');
+
+  const handleMenuBack = () => {
+    if (subModal !== 'none') {
+      setSubModal('none');
+      return;
+    }
+    if (hud.mode === 'credits') {
+      engineRef.current?.returnToTitle();
+      return;
+    }
+    if (hud.mode === 'paused') {
+      engineRef.current?.resumeGame();
+    }
+  };
+
+  useMenuController({
+    active: isMenuActive,
+    scopeKey: `${hud.mode}:${subModal}`,
+    bindings: settings.gamepadBindings,
+    onSound: (confirm) => engineRef.current?.playUiSound(confirm),
+    onBack:
+      subModal !== 'none' || hud.mode === 'credits' || hud.mode === 'paused'
+        ? handleMenuBack
+        : undefined,
+    onStartShortcut:
+      hud.mode === 'title' && subModal === 'none'
+        ? () => {
+            if (hud.canContinue) engineRef.current?.continueLatestSave();
+            else engineRef.current?.startNewGame();
+          }
+        : undefined,
+    onToggleLanguage:
+      hud.mode === 'title' && subModal === 'none'
+        ? () =>
+            handleSettingsChange({
+              ...settings,
+              language: settings.language === 'ar' ? 'en' : 'ar',
+            })
+        : undefined,
+  });
+
   const ui = UI_STRINGS[settings.language];
 
   return (
@@ -178,6 +227,11 @@ export default function App() {
         <TitleMenu
           lang={settings.language}
           canContinue={hud.canContinue}
+          controllerConnected={hud.controllerConnected}
+          isPlayStationController={hud.isPlayStationController}
+          onChangeLanguage={(next) =>
+            handleSettingsChange({ ...settings, language: next })
+          }
           onContinue={() => engineRef.current?.continueLatestSave()}
           onNewGame={handleNewGameRequest}
           onOpenLoad={() => setSubModal('load')}
@@ -249,9 +303,13 @@ export default function App() {
 
       {/* Ending Return Button */}
       {hud.mode === 'ending' && hud.endingPhase?.stage === 'title' && (
-        <div className="fixed bottom-12 inset-x-0 flex justify-center z-50">
+        <div
+          data-menu-scope="true"
+          className="fixed bottom-12 inset-x-0 flex justify-center z-50"
+        >
           <button
             type="button"
+            data-start="true"
             onClick={() => engineRef.current?.returnToTitle()}
             className="px-6 py-2.5 text-sm tracking-[0.14em] border border-[#1a1d24]/30 text-[#1a1d24] hover:bg-[#1a1d24] hover:text-[#f4f6f8] transition-colors cursor-pointer"
           >

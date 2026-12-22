@@ -283,6 +283,9 @@ export interface CutsceneBeat {
   flashOverlay?: 'white' | 'none';
   /** Optional floating story flash icon index (0=phone, 1=car, 2=mirror, 3=teacup) */
   flashPropIndex?: 0 | 1 | 2 | 3;
+  /** Optional 2x4 detailed pixel-art storyboard sheet URL & panel index (0..7) */
+  panelSheet?: string;
+  panelIndex?: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
   /** Intentional silence beat styling */
   isSilence?: boolean;
   /** Optional friend phone message card displayed on final scene beat */

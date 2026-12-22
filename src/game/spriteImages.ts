@@ -76,6 +76,10 @@ export const LETTER_PARCHMENT_URL = '/src/assets/images/letter_parchment_bg_1797
 export const CAR_ROAD_BG_URL = '/src/assets/images/cutscene_car_road_1797921246461.jpg';
 export const HOSPITAL_BG_URL = '/src/assets/images/cutscene_hospital_quiet_1797921248176.jpg';
 export const FIRST_MORNING_BG_URL = '/src/assets/images/cutscene_first_morning_1797921249268.jpg';
+export const STORYBOARD_WOODS_CITY_URL = '/src/assets/images/cutscene_frames_woods_city_1797922314598.jpg';
+export const STORYBOARD_CALL_VALLEY_URL = '/src/assets/images/cutscene_frames_call_valley_1797922314470.jpg';
+export const STORYBOARD_SWAMP_ROAD_URL = '/src/assets/images/cutscene_frames_swamp_road_1797922314974.jpg';
+export const STORYBOARD_ROOFTOP_DAWN_URL = '/src/assets/images/cutscene_frames_rooftop_dawn_1797922314927.jpg';
 
 export const SPRITE_SHEET_URLS = {
   hero: '/src/assets/images/hero_spritesheet_1797883388360.jpg',

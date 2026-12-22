@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Gamepad2, Trash2 } from 'lucide-react';
 import { ALL_MEMORIES } from '../game/levels';
 import { UI_STRINGS } from '../game/localization';
 import { formatPlaytime } from '../game/physics';
@@ -9,6 +9,7 @@ import {
   deleteSaveSlot,
   formatGamepadButton,
   formatKeyCode,
+  getMostRecentSave,
   loadAllSaveSlots,
 } from '../game/storage';
 import type {
@@ -51,9 +52,20 @@ export const OverlayButton: React.FC<OverlayButtonProps> = ({
   </button>
 );
 
+const TITLE_EMBERS = [
+  { left: '12%', bottom: '18%', size: 4, delay: '0s', duration: '8s' },
+  { left: '28%', bottom: '12%', size: 3, delay: '2.1s', duration: '9.5s' },
+  { left: '62%', bottom: '20%', size: 4, delay: '1.2s', duration: '7.6s' },
+  { left: '78%', bottom: '14%', size: 5, delay: '3.4s', duration: '8.8s' },
+  { left: '86%', bottom: '28%', size: 3, delay: '0.6s', duration: '10s' },
+];
+
 export const TitleMenu: React.FC<{
   lang: Language;
   canContinue: boolean;
+  controllerConnected?: boolean;
+  isPlayStationController?: boolean;
+  onChangeLanguage?: (next: Language) => void;
   onContinue: () => void;
   onNewGame: () => void;
   onOpenLoad: () => void;
@@ -63,6 +75,9 @@ export const TitleMenu: React.FC<{
 }> = ({
   lang,
   canContinue,
+  controllerConnected = false,
+  isPlayStationController = false,
+  onChangeLanguage,
   onContinue,
   onNewGame,
   onOpenLoad,
@@ -72,70 +87,198 @@ export const TitleMenu: React.FC<{
 }) => {
   const ui = UI_STRINGS[lang];
   const isRtl = lang === 'ar';
+  const latestSave = canContinue ? getMostRecentSave() : null;
+
+  const menuItems = [
+    { label: ui.continueGame, onClick: onContinue, disabled: !canContinue, start: canContinue },
+    { label: ui.newGame, onClick: onNewGame, disabled: false, start: !canContinue },
+    { label: ui.loadGame, onClick: onOpenLoad, disabled: false, start: false },
+    { label: ui.settings, onClick: onOpenSettings, disabled: false, start: false },
+    { label: ui.credits, onClick: onOpenCredits, disabled: false, start: false },
+    { label: ui.quit, onClick: onQuit, disabled: false, start: false },
+  ];
+
+  const footerHint = controllerConnected
+    ? isPlayStationController
+      ? ui.menuPadHintPs
+      : ui.menuPadHintStd
+    : ui.menuNavHint;
 
   return (
     <div
-      className="fixed inset-0 flex flex-col justify-between p-5 sm:p-8 lg:p-16 pointer-events-none"
+      className="fixed inset-0 flex flex-col justify-between p-6 sm:p-10 lg:px-20 lg:py-14 pointer-events-none select-none overflow-hidden"
       dir={isRtl ? 'rtl' : 'ltr'}
     >
-      <div />
-      {/* Asymmetric lockup over calm negative space */}
-      <div className="max-w-md pointer-events-auto flex flex-col items-start gap-4 lg:gap-7 animate-subtle-in">
-        {/* Bespoke inline SVG Title Emblem & Lockup */}
-        <div className="flex flex-col items-start gap-1.5 lg:gap-3">
-          <svg
-            viewBox="0 0 470 74"
-            className="w-[240px] sm:w-[300px] lg:w-[430px] h-auto overflow-visible"
-            role="img"
-            aria-label="THE LAST SOUL"
-          >
-            {/* Subtle lantern diamond crest above baseline */}
-            <line x1="0" y1="66" x2="290" y2="66" stroke="#c9b99b" strokeOpacity="0.45" strokeWidth="1" />
-            <polygon points="304,66 309,61 314,66 309,71" fill="#c9b99b" fillOpacity="0.7" />
-            <text
-              x="0"
-              y="46"
-              fill="#eae5da"
-              fontFamily="Cinzel, Georgia, serif"
-              fontSize="38"
-              letterSpacing="6"
-              fontWeight="600"
+      {/* Measured directional scrim for razor-sharp WCAG AA legibility over twilight trees */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0"
+        style={{
+          background: isRtl
+            ? 'linear-gradient(270deg, rgba(6,8,12,0.84) 0%, rgba(6,8,12,0.52) 34%, rgba(6,8,12,0.14) 64%, rgba(6,8,12,0.03) 100%)'
+            : 'linear-gradient(90deg, rgba(6,8,12,0.84) 0%, rgba(6,8,12,0.52) 34%, rgba(6,8,12,0.14) 64%, rgba(6,8,12,0.03) 100%)',
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 bottom-0 h-36"
+        style={{
+          background: 'linear-gradient(to top, rgba(5,7,10,0.80) 0%, rgba(5,7,10,0) 100%)',
+        }}
+      />
+      {/* Gentle drifting lantern ember motes */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
+        {TITLE_EMBERS.map((m, idx) => (
+          <span
+            key={idx}
+            className="title-ember"
+            style={{
+              left: m.left,
+              bottom: m.bottom,
+              width: `${m.size}px`,
+              height: `${m.size}px`,
+              animationDelay: m.delay,
+              animationDuration: m.duration,
+            }}
+          />
+        ))}
+      </div>
+
+      {/* Top edge bar: subtle unboxed language toggle */}
+      <div className="relative z-10 flex items-center justify-end w-full pointer-events-auto">
+        {onChangeLanguage && (
+          <div className="flex items-center gap-3 text-xs tracking-[0.12em]">
+            <button
+              type="button"
+              onClick={() => onChangeLanguage('en')}
+              className={`pb-0.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 border-b ${
+                lang === 'en'
+                  ? 'text-[#f2eadb] border-[#c9b99b]'
+                  : 'text-[#8c8880] border-transparent hover:text-[#dcd6cb]'
+              }`}
             >
-              THE LAST SOUL
-            </text>
+              English
+            </button>
+            <span className="text-[#5e5c57]" aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => onChangeLanguage('ar')}
+              className={`pb-0.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 border-b ${
+                lang === 'ar'
+                  ? 'text-[#f2eadb] border-[#c9b99b]'
+                  : 'text-[#8c8880] border-transparent hover:text-[#dcd6cb]'
+              }`}
+            >
+              العربية
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Asymmetric monumental lockup + console-navigable menu */}
+      <div
+        data-menu-scope="true"
+        className="relative z-10 max-w-lg pointer-events-auto flex flex-col items-start gap-6 lg:gap-9 animate-subtle-in"
+      >
+        <div className="flex flex-col items-start gap-2.5 lg:gap-3.5">
+          {/* Ornamental lantern crest + twin hairline */}
+          <svg
+            viewBox="0 0 220 20"
+            className="w-[160px] lg:w-[210px] h-auto opacity-85"
+            aria-hidden="true"
+          >
+            <line x1="0" y1="10" x2="86" y2="10" stroke="#c9b99b" strokeOpacity="0.45" strokeWidth="1" />
+            <polygon points="100,10 108,3 116,10 108,17" fill="none" stroke="#e4d2ae" strokeWidth="1.2" />
+            <polygon points="108,7 111,10 108,13 105,10" fill="#e4d2ae" />
+            <line x1="130" y1="10" x2="216" y2="10" stroke="#c9b99b" strokeOpacity="0.45" strokeWidth="1" />
           </svg>
-          <p className="text-xs lg:text-sm text-[#a6a29a] tracking-wide">{ui.subtitle}</p>
+
+          {/* Main Display Title (always LTR so SVG text anchor never clips in RTL) */}
+          <div dir="ltr" className="max-w-full">
+            <svg
+              viewBox="0 0 490 62"
+              className="w-[270px] sm:w-[350px] lg:w-[460px] h-auto overflow-visible"
+              role="img"
+              aria-label="THE LAST SOUL"
+            >
+              <defs>
+                <linearGradient id="soulTitleGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#faf5ea" />
+                  <stop offset="68%" stopColor="#e6dbc4" />
+                  <stop offset="100%" stopColor="#c4b08b" />
+                </linearGradient>
+              </defs>
+              <text
+                x="0"
+                y="46"
+                textAnchor="start"
+                fill="url(#soulTitleGrad)"
+                fontFamily="Cinzel, Georgia, serif"
+                fontSize="42"
+                letterSpacing="6.5"
+                fontWeight="600"
+              >
+                THE LAST SOUL
+              </text>
+            </svg>
+          </div>
+
+          {isRtl && (
+            <h1 className="font-display-auto text-3xl lg:text-4xl text-[#f2eadb] leading-none -mt-1">
+              الروح الأخيرة
+            </h1>
+          )}
+
+          <div className="flex items-center gap-3 w-full max-w-[360px]">
+            <span className="h-[1px] w-8 bg-[#c9b99b]/60 shrink-0" aria-hidden="true" />
+            <p className="text-xs lg:text-sm text-[#b9b3a7] tracking-[0.04em] leading-relaxed">
+              {ui.subtitle}
+            </p>
+          </div>
         </div>
 
-        {/* Clean minimal menu */}
-        <nav className="flex flex-col items-start gap-1 lg:gap-2 w-full max-w-[230px]" aria-label="Main Menu">
-          {[
-            { label: ui.continueGame, onClick: onContinue, disabled: !canContinue, start: canContinue },
-            { label: ui.newGame, onClick: onNewGame, disabled: false, start: !canContinue },
-            { label: ui.loadGame, onClick: onOpenLoad, disabled: false, start: false },
-            { label: ui.settings, onClick: onOpenSettings, disabled: false, start: false },
-            { label: ui.credits, onClick: onOpenCredits, disabled: false, start: false },
-            { label: ui.quit, onClick: onQuit, disabled: false, start: false },
-          ].map((item) => (
+        {/* Navigation column with lantern diamond indicator & keyboard/gamepad focus */}
+        <nav className="flex flex-col items-start gap-1 w-full max-w-[290px]" aria-label="Main Menu">
+          {menuItems.map((item) => (
             <button
               key={item.label}
               type="button"
               data-start={item.start ? 'true' : undefined}
               disabled={item.disabled}
               onClick={item.onClick}
-              className="group w-full text-start py-1 lg:py-1.5 text-sm lg:text-base tracking-[0.12em] text-[#cfc9be] hover:text-[#f5f0e6] disabled:text-[#5c5b59] disabled:cursor-not-allowed transition-colors cursor-pointer flex items-center gap-3"
+              className="title-menu-btn w-full min-h-[44px] px-4 py-2 text-start text-sm lg:text-[15px] tracking-[0.12em] text-[#cfc9be] disabled:text-[#5d5b56] disabled:cursor-not-allowed cursor-pointer flex items-center gap-3 whitespace-nowrap"
             >
-              <span className="w-3 h-[1px] bg-[#c9b99b]/0 group-hover:bg-[#c9b99b] group-hover:w-5 transition-all" />
+              <span
+                aria-hidden="true"
+                className="menu-diamond w-2 h-2 bg-[#e8d5ae] shrink-0"
+              />
               <span>{item.label}</span>
             </button>
           ))}
         </nav>
+
+        {/* Quiet unboxed latest save summary when a save exists */}
+        {latestSave && (
+          <div className="text-[11px] lg:text-xs text-[#9c968b] flex items-center gap-2 tracking-[0.05em]">
+            <span>{ui.areas[latestSave.areaId].name}</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums text-[#d6c5a3]">{latestSave.progressPercent}%</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums">{formatPlaytime(latestSave.playtimeSeconds)}</span>
+          </div>
+        )}
       </div>
 
-      {/* Single flat control hint line in safe bottom margin */}
-      <p className="text-[10px] lg:text-[11px] tracking-[0.08em] text-[#8d8a84] max-w-3xl">
-        {ui.controlHint}
-      </p>
+      {/* Clean context-aware bottom controls margin */}
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 w-full">
+        <div className="flex items-center gap-2 text-[11px] tracking-[0.08em] text-[#aba59a]">
+          {controllerConnected && <Gamepad2 className="w-3.5 h-3.5 text-[#d6c5a3] shrink-0" aria-hidden="true" />}
+          <span>{footerHint}</span>
+        </div>
+        <p className="hidden md:block text-[10px] tracking-[0.07em] text-[#7f7c75]">
+          {ui.controlHint}
+        </p>
+      </div>
     </div>
   );
 };
@@ -145,13 +288,16 @@ export const ModalShell: React.FC<{
   lang: Language;
   children: React.ReactNode;
   maxWidth?: string;
-}> = ({ title, lang, children, maxWidth = 'max-w-lg' }) => (
+  rebinding?: boolean;
+}> = ({ title, lang, children, maxWidth = 'max-w-lg', rebinding = false }) => (
   <div
     className="fixed inset-0 z-40 flex items-center justify-center p-2.5 lg:p-4"
     style={{ backgroundColor: 'rgba(5, 6, 9, 0.78)' }}
     dir={lang === 'ar' ? 'rtl' : 'ltr'}
   >
     <div
+      data-menu-scope="true"
+      data-rebinding={rebinding ? 'true' : undefined}
       className={`w-full ${maxWidth} border border-[#d6cfc2]/22 p-4 lg:p-6 max-h-[92vh] overflow-y-auto animate-subtle-in`}
       style={{ backgroundColor: '#0e1015' }}
     >
@@ -368,7 +514,12 @@ export const SettingsModal: React.FC<{
   const activeGamepadBindings = settings.gamepadBindings ?? DEFAULT_GAMEPAD_BINDINGS;
 
   return (
-    <ModalShell title={ui.settings} lang={settings.language} maxWidth="max-w-2xl">
+    <ModalShell
+      title={ui.settings}
+      lang={settings.language}
+      maxWidth="max-w-2xl"
+      rebinding={Boolean(rebinding || rebindingPad)}
+    >
       <div className="space-y-6 mb-6">
         {/* Language Toggle */}
         <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#d6cfc2]/10">

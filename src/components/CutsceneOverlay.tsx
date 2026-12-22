@@ -15,10 +15,10 @@ interface CutsceneOverlayProps {
  * Live In-World Cinematic Overlay:
  * Transparent center window reveals the real animated Canvas2D characters
  * (hero, mother, beloved) moving, turning, reaching, comforting, and waving
- * inside the actual game world. Supports cinematic memory backdrop flashes
- * (rainy road headlights, hospital quiet room, sunlit first morning),
- * full white-flash crash climax, floating story flash prop cards,
- * intentional silence beats, and the final friend phone-message card.
+ * inside the actual game world — framed by bespoke detailed 2x4 pixel-art
+ * storyboard panels (32 unique scenes), full-bleed memory backdrops,
+ * white-flash crash climax, silence beats, floating prop cards, and the
+ * final friend phone-message card.
  */
 export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
   cutscene,
@@ -108,6 +108,14 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
   const isWhiteFlash = beat.flashOverlay === 'white';
   const isSilence = Boolean(beat.isSilence);
 
+  // Exact 2x4 storyboard sheet slice coordinates
+  const hasPanel = Boolean(beat.panelSheet && beat.panelIndex !== undefined);
+  const pIdx = beat.panelIndex ?? 0;
+  const panelCol = pIdx % 4;
+  const panelRow = Math.floor(pIdx / 4);
+  const panelPosX = `${(panelCol / 3) * 100}%`;
+  const panelPosY = `${panelRow * 100}%`;
+
   return (
     <div
       className="fixed inset-0 z-50 flex flex-col justify-between overflow-hidden select-none pointer-events-auto"
@@ -122,11 +130,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
           className="absolute inset-0 pointer-events-none transition-opacity duration-700"
           style={{ opacity: beat.backdropOpacity ?? 0.62 }}
         >
-          <img
-            src={beat.backdropFlash}
-            alt=""
-            className="w-full h-full object-cover"
-          />
+          <img src={beat.backdropFlash} alt="" className="w-full h-full object-cover" />
         </div>
       )}
 
@@ -197,6 +201,9 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
           <span className="font-display-auto text-xs md:text-sm tracking-[0.16em] text-[#ece3cf] truncate">
             {title}
           </span>
+          <span className="hidden sm:inline text-[11px] font-mono tabular-nums text-[#8f97a6]">
+            {cutscene.beatIndex + 1} / {cutscene.beats.length}
+          </span>
         </div>
 
         <button
@@ -210,11 +217,52 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
         </button>
       </div>
 
-      {/* Center floating story artifacts (prop flash card OR final friend phone message card) */}
-      <div className="relative z-10 flex-1 flex items-center justify-center pointer-events-none px-4">
-        {flashPropUrl && !beat.phoneMessage && (
+      {/* Center detailed storyboard frame + live actors + optional phone card */}
+      <div className="relative z-10 flex-1 flex flex-col items-center justify-start pt-3 md:pt-4 gap-3 pointer-events-none px-4">
+        {hasPanel && !isWhiteFlash && !beat.phoneMessage && (
           <div
-            className="w-24 h-24 md:w-28 md:h-28 p-2 border bg-[#07090d]/82 shadow-2xl animate-subtle-in self-start mt-6"
+            key={`${beat.panelSheet}-${beat.panelIndex}`}
+            data-testid="cutscene-panel-frame"
+            className="relative w-44 h-48 sm:w-52 sm:h-56 md:w-60 md:h-64 border-2 bg-[#07090e] shadow-2xl overflow-hidden animate-subtle-in"
+            style={{
+              borderColor: `${accent}88`,
+              boxShadow: '0 18px 46px rgba(0,0,0,0.72), inset 0 0 0 1px rgba(255,255,255,0.08)',
+            }}
+          >
+            {/* Exact CSS-cropped panel from 2x4 pixel-art storyboard sheet */}
+            <div
+              className="w-full h-full game-canvas-pixel transition-transform duration-1000"
+              style={{
+                backgroundImage: `url(${beat.panelSheet})`,
+                backgroundSize: '400% 200%',
+                backgroundPosition: `${panelPosX} ${panelPosY}`,
+                backgroundRepeat: 'no-repeat',
+                transform: 'scale(1.06)',
+              }}
+            />
+            {/* Corner ornaments */}
+            <span
+              className="absolute top-1 start-1 w-2.5 h-2.5 border-t-2 border-s-2"
+              style={{ borderColor: accent }}
+            />
+            <span
+              className="absolute top-1 end-1 w-2.5 h-2.5 border-t-2 border-e-2"
+              style={{ borderColor: accent }}
+            />
+            <span
+              className="absolute bottom-1 start-1 w-2.5 h-2.5 border-b-2 border-s-2"
+              style={{ borderColor: accent }}
+            />
+            <span
+              className="absolute bottom-1 end-1 w-2.5 h-2.5 border-b-2 border-e-2"
+              style={{ borderColor: accent }}
+            />
+          </div>
+        )}
+
+        {flashPropUrl && !hasPanel && !beat.phoneMessage && (
+          <div
+            className="w-24 h-24 md:w-28 md:h-28 p-2 border bg-[#07090d]/82 shadow-2xl animate-subtle-in mt-6"
             style={{ borderColor: `${accent}66` }}
           >
             <img
@@ -227,7 +275,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
 
         {beat.phoneMessage && (
           <div
-            className="w-full max-w-sm border rounded-lg p-4 md:p-5 bg-[#0c1018]/94 shadow-2xl animate-subtle-in"
+            className="w-full max-w-sm border rounded-lg p-4 md:p-5 bg-[#0c1018]/94 shadow-2xl animate-subtle-in mt-auto mb-auto"
             style={{
               borderColor: 'rgba(236, 217, 180, 0.42)',
               boxShadow: '0 22px 54px rgba(0,0,0,0.62)',
@@ -318,10 +366,7 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
                   >
                     {ui.speakers[beat.speaker]}
                   </span>
-                  <span
-                    className="flex-1 h-px opacity-30"
-                    style={{ backgroundColor: accent }}
-                  />
+                  <span className="flex-1 h-px opacity-30" style={{ backgroundColor: accent }} />
                 </div>
               )}
               <p
@@ -346,13 +391,13 @@ export const CutsceneOverlay: React.FC<CutsceneOverlayProps> = ({
           className="w-full h-12 md:h-14 bg-[#050608]/96 border-t border-[#e8dcc2]/15 flex items-center justify-between px-5 md:px-10"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="flex items-center gap-2" aria-hidden="true">
+          <div className="flex items-center gap-1.5 flex-wrap" aria-hidden="true">
             {cutscene.beats.map((_, idx) => (
               <span
                 key={idx}
                 className="h-1.5 transition-all duration-300"
                 style={{
-                  width: idx === cutscene.beatIndex ? '26px' : '8px',
+                  width: idx === cutscene.beatIndex ? '24px' : '7px',
                   backgroundColor:
                     idx === cutscene.beatIndex
                       ? accent
