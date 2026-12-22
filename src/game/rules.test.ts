@@ -10,6 +10,7 @@ import {
   canExecuteJump,
   canMendWithSouls,
   clampDt,
+  clampPlayerToBossArena,
   computeAttackDamage,
   computeBossPhase,
   computeLanternBonusDamage,
@@ -19,6 +20,7 @@ import {
   getMaxHorizontalJumpDistance,
   getMaxJumpHeight,
   getSoulDropCount,
+  isBossArenaLocked,
   resolveAxisCollisions,
 } from './physics';
 import { CUTSCENES } from './cutscenes';
@@ -33,6 +35,13 @@ import {
   stepMenuIndex,
   stepSliderValue,
 } from './menuNav';
+import {
+  DEFAULT_TOUCH_LAYOUT,
+  TOUCH_LAYOUT_LIMITS,
+  applyOpacityToAll,
+  clampTouchSlot,
+  mergeTouchLayout,
+} from './touchLayout';
 
 test('clampDt caps large frame hiccups and rejects negatives', () => {
   assert.equal(clampDt(0.016), 0.016);
@@ -642,6 +651,73 @@ test('every elevated platform across all areas is physically reachable and traps
         `Unreachable elevated platform in ${area.id}: ${dst.x}..${dst.x + dst.w}@y${dst.y}`
       );
     }
+  }
+});
+
+test('mobile touch layout clamping, hydration, and global opacity work safely', () => {
+  const clamped = clampTouchSlot({ x: -12, y: 140, scale: 9, opacity: 0.01 });
+  assert.equal(clamped.x, TOUCH_LAYOUT_LIMITS.minX);
+  assert.equal(clamped.y, TOUCH_LAYOUT_LIMITS.maxY);
+  assert.equal(clamped.scale, TOUCH_LAYOUT_LIMITS.maxScale);
+  assert.equal(clamped.opacity, TOUCH_LAYOUT_LIMITS.minOpacity);
+
+  const hydrated = mergeTouchLayout({
+    joystick: { x: 22, y: 74, scale: 1.25 },
+    jump: { opacity: 0.4 },
+  });
+  assert.equal(hydrated.joystick.x, 22);
+  assert.equal(hydrated.joystick.y, 74);
+  assert.equal(hydrated.joystick.scale, 1.25);
+  assert.equal(hydrated.joystick.opacity, DEFAULT_TOUCH_LAYOUT.joystick.opacity);
+  assert.equal(hydrated.jump.opacity, 0.4);
+  assert.equal(hydrated.attack.x, DEFAULT_TOUCH_LAYOUT.attack.x);
+
+  const dimmed = applyOpacityToAll(hydrated, 0.55);
+  assert.equal(dimmed.joystick.opacity, 0.55);
+  assert.equal(dimmed.jump.opacity, 0.55);
+  assert.equal(dimmed.attack.opacity, 0.55);
+  assert.equal(dimmed.heavy.opacity, 0.55);
+  assert.equal(dimmed.interact.opacity, 0.55);
+  assert.equal(dimmed.mend.opacity, 0.55);
+});
+
+test('boss arena locks retreat during fight, clamps player safely, and unlocks after victory', () => {
+  assert.equal(isBossArenaLocked(null), false);
+  assert.equal(isBossArenaLocked({ active: false, defeated: false }), false);
+  assert.equal(isBossArenaLocked({ active: true, defeated: false }), true);
+  assert.equal(isBossArenaLocked({ active: true, defeated: true }), false);
+
+  const body: { x: number; w: number; vx: number; onWall: -1 | 0 | 1 } = {
+    x: 4700,
+    w: 24,
+    vx: -540,
+    onWall: 0,
+  };
+  clampPlayerToBossArena(body, 4890, 6420);
+  assert.equal(body.x, 4890);
+  assert.equal(body.vx, 0);
+  assert.equal(body.onWall, -1);
+
+  body.x = 6450;
+  body.vx = 540;
+  body.onWall = 0;
+  clampPlayerToBossArena(body, 4890, 6420);
+  assert.equal(body.x, 6396);
+  assert.equal(body.vx, 0);
+  assert.equal(body.onWall, 1);
+
+  for (const area of Object.values(AREAS)) {
+    if (!area.boss) continue;
+    const gate = area.platforms.find((p) => p.bossGate);
+    assert.ok(gate, `Area ${area.id} is missing a bossGate platform`);
+    assert.ok(
+      gate.x + gate.w <= area.boss.arenaMinX,
+      `Area ${area.id} bossGate overlaps arenaMinX`
+    );
+    assert.ok(
+      area.boss.triggerX >= area.boss.arenaMinX,
+      `Area ${area.id} boss triggerX should be inside arenaMinX`
+    );
   }
 });
 

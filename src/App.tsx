@@ -3,6 +3,7 @@ import { BagModal } from './components/BagModal';
 import { CutsceneOverlay } from './components/CutsceneOverlay';
 import { GameHud } from './components/GameHud';
 import { MobileControls } from './components/MobileControls';
+import { TouchControlsEditor } from './components/TouchControlsEditor';
 import {
   CreditsModal,
   MemoriesModal,
@@ -17,10 +18,11 @@ import { GameEngine } from './game/engine';
 import { UI_STRINGS } from './game/localization';
 import { formatPlaytime } from './game/physics';
 import { hasAnySave, loadSettings, saveSettings } from './game/storage';
+import { mergeTouchLayout } from './game/touchLayout';
 import type { GameSettings, HudSnapshot } from './game/types';
 import { useMenuController } from './hooks/useMenuController';
 
-type SubModal = 'none' | 'load' | 'save' | 'settings' | 'memories' | 'bag' | 'overwrite' | 'quit';
+type SubModal = 'none' | 'load' | 'save' | 'settings' | 'touchEditor' | 'memories' | 'bag' | 'overwrite' | 'quit';
 
 const INITIAL_HUD: HudSnapshot = {
   mode: 'title',
@@ -131,6 +133,10 @@ export default function App() {
     (hud.mode === 'ending' && hud.endingPhase?.stage === 'title');
 
   const handleMenuBack = () => {
+    if (subModal === 'touchEditor') {
+      setSubModal('settings');
+      return;
+    }
     if (subModal !== 'none') {
       setSubModal('none');
       return;
@@ -206,6 +212,7 @@ export default function App() {
           hud={hud}
           lang={settings.language}
           setting={settings.showTouchControls ?? 'auto'}
+          layout={settings.touchLayout}
           onMove={(dir, down) => engineRef.current?.setVirtualMove(dir, down)}
           onAction={(action) => engineRef.current?.triggerVirtualAction(action)}
           onReleaseJump={() => engineRef.current?.releaseVirtualJump()}
@@ -355,6 +362,7 @@ export default function App() {
         <SettingsModal
           settings={settings}
           onChange={handleSettingsChange}
+          onOpenTouchEditor={() => setSubModal('touchEditor')}
           onClose={() => setSubModal('none')}
           onReturnToMenu={
             hud.mode === 'paused'
@@ -364,6 +372,19 @@ export default function App() {
                 }
               : undefined
           }
+        />
+      )}
+      {subModal === 'touchEditor' && (
+        <TouchControlsEditor
+          lang={settings.language}
+          layout={mergeTouchLayout(settings.touchLayout)}
+          onChange={(nextLayout) =>
+            handleSettingsChange({
+              ...settings,
+              touchLayout: nextLayout,
+            })
+          }
+          onClose={() => setSubModal('settings')}
         />
       )}
       {subModal === 'memories' && (

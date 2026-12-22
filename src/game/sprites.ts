@@ -57,7 +57,8 @@ export function drawHero(
   invulnFlash: boolean,
   scaleX = 1,
   scaleY = 1,
-  weaponId: WeaponId = 'ashen_blade'
+  weaponId: WeaponId = 'ashen_blade',
+  classicIdle = false
 ): void {
   const cx = Math.round(x + w / 2);
   const bottom = Math.round(y + h);
@@ -85,33 +86,111 @@ export function drawHero(
     let offsetY = 0;
     let useFlash = false;
 
+    const idleFluidOk = pack.heroIdleFluid.length >= 4 && pack.heroIdleFluid[0].h > 10;
+    const jumpFluidOk = pack.heroJumpFluid.length >= 4 && pack.heroJumpFluid[0].h > 10;
+    const walkFluidOk = pack.heroWalkFluid.length >= 4 && pack.heroWalkFluid[0].h > 10;
+    const runFluidOk = pack.heroRunFluid.length >= 4 && pack.heroRunFluid[0].h > 10;
+    const interactFluidOk = pack.heroInteractFluid.length >= 8 && pack.heroInteractFluid[0].h > 10;
+
+    const pickFrame = (arr: ExtractedFrame[], idx: number, fallback: ExtractedFrame): ExtractedFrame => {
+      const cand = arr[idx];
+      return cand && cand.h > 8 ? cand : fallback;
+    };
+
+    // Normalized scaling so switching sheets NEVER pops character height
+    const fitToTarget = (f: ExtractedFrame, mult = 1): number =>
+      (targetBodyH / Math.max(1, f.h)) * mult;
+
     if (anim.name === 'walk') {
-      if (pack.heroWalk.length >= 4) {
+      if (pack.heroWalk.length >= 4 && walkFluidOk) {
+        // 8-frame seamless interleaved stride cycle!
+        const walkCycle: ExtractedFrame[] = [
+          pack.heroWalk[0],
+          pack.heroWalkFluid[0],
+          pack.heroWalk[1],
+          pack.heroWalkFluid[1],
+          pack.heroWalk[2],
+          pack.heroWalkFluid[2],
+          pack.heroWalk[3],
+          pack.heroWalkFluid[3],
+        ];
+        const idx = Math.floor(anim.timer * 11.5) % walkCycle.length;
+        frame = walkCycle[idx] && walkCycle[idx].h > 8 ? walkCycle[idx] : pack.heroWalk[idx % pack.heroWalk.length];
+        frameScale = fitToTarget(frame, 1.0);
+        offsetY = -Math.abs(Math.sin(anim.timer * Math.PI * 3.6)) * 1.1;
+      } else if (pack.heroWalk.length >= 4) {
         const idx = Math.floor(anim.timer * 8.5) % pack.heroWalk.length;
         frame = pack.heroWalk[idx];
-        frameScale = targetBodyH / Math.max(1, pack.heroWalk[0].h);
+        frameScale = fitToTarget(pack.heroWalk[0], 1.0);
       } else {
         frame = pack.hero[Math.floor(anim.timer * 7) % 2 === 0 ? 1 : 2];
       }
     } else if (anim.name === 'run') {
-      if (pack.heroRun.length >= 4) {
+      if (pack.heroRun.length >= 4 && runFluidOk) {
+        // 8-frame dynamic sprint cycle!
+        const runCycle: ExtractedFrame[] = [
+          pack.heroRun[0],
+          pack.heroRunFluid[0],
+          pack.heroRun[1],
+          pack.heroRunFluid[1],
+          pack.heroRun[2],
+          pack.heroRunFluid[2],
+          pack.heroRun[3],
+          pack.heroRunFluid[3],
+        ];
+        const idx = Math.floor(anim.timer * 15) % runCycle.length;
+        frame = runCycle[idx] && runCycle[idx].h > 8 ? runCycle[idx] : pack.heroRun[idx % pack.heroRun.length];
+        frameScale = fitToTarget(frame, 0.99);
+        offsetY = -Math.abs(Math.sin(anim.timer * Math.PI * 4.8)) * 1.8;
+      } else if (pack.heroRun.length >= 4) {
         const idx = Math.floor(anim.timer * 11.5) % pack.heroRun.length;
         frame = pack.heroRun[idx];
-        frameScale = (targetBodyH / Math.max(1, pack.heroRun[0].h)) * 0.99;
+        frameScale = fitToTarget(pack.heroRun[0], 0.99);
       } else {
         const seq = [1, 3, 2, 3];
         frame = pack.hero[seq[Math.floor(anim.timer * 10) % seq.length]];
       }
-    } else if (anim.name === 'crouch' && hasExtra) {
-      frame = pack.heroExtra[0];
-      frameScale = (targetBodyH / Math.max(1, pack.heroExtra[0].h)) * 0.88;
+    } else if (anim.name === 'crouch' && (hasExtra || interactFluidOk)) {
+      frame = interactFluidOk ? pickFrame(pack.heroInteractFluid, 4, pack.heroExtra[0]) : pack.heroExtra[0];
+      frameScale = fitToTarget(frame, 0.86);
     } else if (anim.name === 'doubleJump') {
-      frame = hasExtra ? pack.heroExtra[1] : pack.hero[4];
-      if (hasExtra) frameScale = (targetBodyH / Math.max(1, pack.heroExtra[0].h)) * 1.04;
+      if (jumpFluidOk) {
+        frame = Math.floor(anim.timer * 16) % 2 === 0 ? pack.heroJumpFluid[2] : (hasExtra ? pack.heroExtra[1] : pack.hero[4]);
+        frameScale = fitToTarget(frame, 1.03);
+      } else {
+        frame = hasExtra ? pack.heroExtra[1] : pack.hero[4];
+        if (hasExtra) frameScale = fitToTarget(pack.heroExtra[0], 1.04);
+      }
     } else if (anim.name === 'jump') {
-      frame = pack.hero[4];
-    } else if (anim.name === 'fall' || anim.name === 'land') {
-      frame = pack.hero[5];
+      if (jumpFluidOk) {
+        // Sequential launch -> rising -> apex tuck progression
+        const phase = anim.timer % 0.65;
+        if (phase < 0.08) {
+          frame = pickFrame(pack.heroJumpFluid, 0, pack.hero[4]);
+        } else if (phase < 0.28) {
+          frame = pickFrame(pack.heroJumpFluid, 1, pack.hero[4]);
+        } else {
+          frame = Math.floor(anim.timer * 8) % 2 === 0 ? pack.hero[4] : pickFrame(pack.heroJumpFluid, 2, pack.hero[4]);
+        }
+        frameScale = fitToTarget(frame, 1.01);
+      } else {
+        frame = pack.hero[4];
+      }
+    } else if (anim.name === 'fall') {
+      if (jumpFluidOk) {
+        frame = Math.floor(anim.timer * 7) % 2 === 0 ? pickFrame(pack.heroJumpFluid, 3, pack.hero[5]) : pack.hero[5];
+        frameScale = fitToTarget(frame, 1.0);
+      } else {
+        frame = pack.hero[5];
+      }
+    } else if (anim.name === 'land') {
+      if (interactFluidOk) {
+        const p = Math.min(1, anim.timer / 0.16);
+        frame = p < 0.5 ? pickFrame(pack.heroInteractFluid, 4, pack.hero[5]) : pickFrame(pack.heroInteractFluid, 5, pack.hero[0]);
+        frameScale = fitToTarget(frame, p < 0.5 ? 0.88 : 0.94);
+      } else {
+        frame = pack.hero[5];
+      }
     } else if (anim.name === 'dash') {
       frame = pack.hero[6];
     } else if (
@@ -164,27 +243,55 @@ export function drawHero(
       frame = hasExtra ? pack.heroExtra[4] : pack.hero[5];
       if (hasExtra) frameScale = (targetBodyH / Math.max(1, pack.heroExtra[0].h)) * 0.94;
       useFlash = anim.name === 'hurt' && Math.floor(time * 20) % 2 === 0;
-    } else if (anim.name === 'interact' && hasExtra) {
-      frame = pack.heroExtra[5];
-      frameScale = (targetBodyH / Math.max(1, pack.heroExtra[0].h)) * 0.86;
+    } else if (anim.name === 'interact' && (hasExtra || interactFluidOk)) {
+      if (interactFluidOk) {
+        const idx = Math.floor(anim.timer * 3.2) % 2;
+        frame = idx === 0 ? pickFrame(pack.heroInteractFluid, 0, pack.heroExtra[5]) : pickFrame(pack.heroInteractFluid, 1, pack.heroExtra[5]);
+        frameScale = fitToTarget(frame, idx === 0 ? 0.98 : 0.88);
+      } else {
+        frame = pack.heroExtra[5];
+        frameScale = (targetBodyH / Math.max(1, pack.heroExtra[0].h)) * 0.86;
+      }
     } else if (anim.name === 'pullLever') {
-      frame = hasInteract ? pack.heroInteract[0] : hasExtra ? pack.heroExtra[5] : pack.hero[7];
-      frameScale = (targetBodyH / Math.max(1, frame.h)) * (hasInteract ? 0.98 : 0.92);
+      if (interactFluidOk && Math.floor(anim.timer * 4.5) % 2 === 1) {
+        frame = pickFrame(pack.heroInteractFluid, 2, pack.heroInteract[0] ?? pack.hero[7]);
+      } else {
+        frame = hasInteract ? pack.heroInteract[0] : hasExtra ? pack.heroExtra[5] : pack.hero[7];
+      }
+      frameScale = fitToTarget(frame, 0.98);
       offsetX = 4;
     } else if (anim.name === 'reachMemory') {
-      frame = hasInteract ? pack.heroInteract[1] : hasExtra ? pack.heroExtra[6] : pack.hero[0];
-      frameScale = (targetBodyH / Math.max(1, frame.h)) * 1.02;
+      if (interactFluidOk) {
+        const seq = [pack.heroInteractFluid[0], pack.heroInteractFluid[7], pack.heroInteract[1] ?? pack.heroInteractFluid[0]];
+        const chosen = seq[Math.floor(anim.timer * 2.2) % seq.length];
+        frame = chosen && chosen.h > 8 ? chosen : pack.hero[0];
+      } else {
+        frame = hasInteract ? pack.heroInteract[1] : hasExtra ? pack.heroExtra[6] : pack.hero[0];
+      }
+      frameScale = fitToTarget(frame, 1.01);
       offsetX = 3;
     } else if (anim.name === 'kindleBrazier') {
-      frame = hasInteract ? pack.heroInteract[2] : hasExtra ? pack.heroExtra[5] : pack.hero[0];
-      frameScale = (targetBodyH / Math.max(1, frame.h)) * 0.98;
+      if (interactFluidOk) {
+        const phase = Math.floor(anim.timer * 3.2) % 3;
+        const cand = phase === 0 ? pack.heroInteractFluid[7] : phase === 1 ? pack.heroInteractFluid[3] : pack.heroInteract[2];
+        frame = cand && cand.h > 8 ? cand : pack.hero[0];
+      } else {
+        frame = hasInteract ? pack.heroInteract[2] : hasExtra ? pack.heroExtra[5] : pack.hero[0];
+      }
+      frameScale = fitToTarget(frame, 0.99);
       offsetX = 2;
     } else if (anim.name === 'lookUp') {
-      frame = hasInteract ? pack.heroInteract[3] : pack.hero[0];
-      frameScale = (targetBodyH / Math.max(1, frame.h)) * 1.02;
-    } else if (anim.name === 'soulPulse' && hasExtra) {
-      frame = pack.heroExtra[6];
-      frameScale = (targetBodyH / Math.max(1, pack.heroExtra[0].h)) * 1.06;
+      if (interactFluidOk && Math.floor(anim.timer * 1.4) % 2 === 1) {
+        frame = pickFrame(pack.heroInteractFluid, 6, pack.heroInteract[3] ?? pack.hero[0]);
+      } else {
+        frame = hasInteract ? pack.heroInteract[3] : pack.hero[0];
+      }
+      frameScale = fitToTarget(frame, 1.01);
+    } else if (anim.name === 'soulPulse' && (hasExtra || interactFluidOk)) {
+      frame = interactFluidOk && Math.floor(anim.timer * 8) % 2 === 0
+        ? pickFrame(pack.heroInteractFluid, 3, pack.heroExtra[6])
+        : pack.heroExtra[6];
+      frameScale = fitToTarget(frame, 1.05);
     } else if (anim.name === 'death') {
       if (hasExtra) {
         frame = pack.heroExtra[7];
@@ -197,18 +304,40 @@ export function drawHero(
       }
     } else if (anim.name === 'getUp') {
       const p = Math.min(1, anim.timer / 1.4);
-      if (hasExtra && p < 0.55) {
+      if (hasExtra && p < 0.35) {
         frame = pack.heroExtra[7];
-        frameScale = (targetBodyH / Math.max(1, pack.heroExtra[0].h)) * 0.72;
+        frameScale = fitToTarget(pack.heroExtra[0], 0.72);
+      } else if (interactFluidOk && p < 0.6) {
+        frame = pickFrame(pack.heroInteractFluid, 4, pack.heroExtra[5] ?? pack.hero[0]);
+        frameScale = fitToTarget(frame, 0.86);
+      } else if (interactFluidOk && p < 0.85) {
+        frame = pickFrame(pack.heroInteractFluid, 5, pack.hero[0]);
+        frameScale = fitToTarget(frame, 0.94);
       } else if (hasExtra && p < 0.9) {
         frame = pack.heroExtra[5];
-        frameScale = (targetBodyH / Math.max(1, pack.heroExtra[0].h)) * 0.86;
+        frameScale = fitToTarget(pack.heroExtra[0], 0.86);
       } else {
         frame = pack.hero[0];
       }
     } else {
-      frame = pack.hero[0];
-      offsetY = Math.sin(time * 2.5) * 1.1;
+      if (!classicIdle && idleFluidOk) {
+        // Gentle 6-beat breathing, cloak ripple, and soft blinking eye cycle
+        const idleSeq: ExtractedFrame[] = [
+          pack.hero[0],
+          pack.heroIdleFluid[0],
+          pack.heroIdleFluid[1],
+          pack.heroIdleFluid[2],
+          pack.heroIdleFluid[1],
+          pack.heroIdleFluid[3],
+        ];
+        const idx = Math.floor(time * 2.4) % idleSeq.length;
+        frame = idleSeq[idx] && idleSeq[idx].h > 8 ? idleSeq[idx] : pack.hero[0];
+        frameScale = fitToTarget(frame, 1.0);
+        offsetY = Math.sin(time * 2.2) * 0.9;
+      } else {
+        frame = pack.hero[0];
+        offsetY = Math.sin(time * 2.5) * 1.1;
+      }
     }
 
     // Soft ground shadow
@@ -412,68 +541,141 @@ export function drawGhost(
   const isWalking = pose === 'walk';
   const floatY =
     pose === 'sit' || pose === 'kneel'
-      ? 0
+      ? Math.sin(time * 1.6) * 0.8
       : isWalking
-      ? -Math.abs(Math.sin(time * 7.2)) * 3.5
-      : Math.sin(time * 1.9) * 5;
+      ? -Math.abs(Math.sin(time * 6.8)) * 3.2
+      : Math.sin(time * 1.9) * 4.4;
+
+  // Delicate breathing scale modulation for organic living presence
+  const breathScaleY = 1 + Math.sin(time * 2.1 + (character === 'mother' ? 0 : 1.4)) * 0.016;
+  const breathScaleX = 1 - Math.sin(time * 2.1 + (character === 'mother' ? 0 : 1.4)) * 0.008;
 
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y + floatY));
-  ctx.scale(facing, 1);
+  ctx.scale(facing * breathScaleX, breathScaleY);
   ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
 
   const glowColor =
-    character === 'mother' ? 'rgba(176, 208, 236, 0.24)' : 'rgba(196, 212, 240, 0.22)';
-  const grad = ctx.createRadialGradient(0, -38, 4, 0, -38, 60);
+    character === 'mother' ? 'rgba(176, 208, 236, 0.28)' : 'rgba(202, 198, 245, 0.26)';
+  const pulseR = 58 + Math.sin(time * 2.6) * 7;
+  const grad = ctx.createRadialGradient(0, -38, 4, 0, -38, pulseR);
   grad.addColorStop(0, glowColor);
+  grad.addColorStop(0.55, character === 'mother' ? 'rgba(148, 190, 224, 0.1)' : 'rgba(176, 168, 224, 0.1)');
   grad.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.arc(0, -38, 60, 0, Math.PI * 2);
+  ctx.arc(0, -38, pulseR, 0, Math.PI * 2);
   ctx.fill();
 
-  const pack = getSpritePack();
-  const targetH = character === 'mother' ? 84 : 76;
-  const ext = character === 'mother' ? pack.motherExt : pack.loveExt;
-  let frame: ExtractedFrame | null = null;
-  let refH = 1;
-
-  if (ext.length >= 4) {
-    if (pose === 'walk') {
-      frame = Math.floor(time * 6.5) % 2 === 0 ? ext[0] : ext[1];
-    } else if (pose === 'comfort' || pose === 'reach') {
-      frame = ext[2];
-    } else if (pose === 'wave' || pose === 'heart') {
-      frame = ext[3];
-    } else if (pose === 'sit' && pack.ghosts.length === 4 && character === 'love') {
-      frame = pack.ghosts[3];
-    }
-    if (frame && frame.h > 4) {
-      refH = frame.h;
-    } else {
-      frame = null;
+  // Gentle drifting spirit motes orbiting Mother / Beloved
+  const moteColor = character === 'mother' ? '#b8dcf5' : '#dfd4fa';
+  for (let i = 0; i < 6; i++) {
+    const phase = time * (0.75 + (i % 3) * 0.18) + i * 1.15;
+    const mx = Math.sin(phase * 1.2 + i) * (18 + (i % 3) * 9);
+    const my = -10 - ((phase * 16) % 72);
+    const ma = Math.sin((((phase * 16) % 72) / 72) * Math.PI) * 0.55 * alpha;
+    if (ma > 0.05) {
+      ctx.save();
+      ctx.globalAlpha = ma;
+      ctx.fillStyle = moteColor;
+      const ms = i % 2 === 0 ? 2 : 3;
+      ctx.fillRect(Math.round(mx), Math.round(my), ms, ms);
+      ctx.restore();
     }
   }
 
-  if (!frame && pack.ghosts.length === 4) {
-    const idx =
-      character === 'mother'
-        ? pose === 'reach' || pose === 'comfort'
-          ? 1
-          : 0
-        : pose === 'sit'
-        ? 3
-        : 2;
-    frame = pack.ghosts[idx];
-    refH = Math.max(1, character === 'mother' ? pack.ghosts[0].h : pack.ghosts[2].h);
+  const pack = getSpritePack();
+  const targetH = character === 'mother' ? 86 : 78;
+  const ext = character === 'mother' ? pack.motherExt : pack.loveExt;
+  const ok = (f?: ExtractedFrame | null): f is ExtractedFrame => Boolean(f && f.h > 8);
+  let frame: ExtractedFrame | null = null;
+
+  if (character === 'mother') {
+    // motherFluid: [0:idle, 1:blink, 2:walkA, 3:walkB, 4:reachOne, 5:kneelComfort, (skip 6), 7:waveBack]
+    const mf = pack.motherFluid;
+    const baseIdle = ok(pack.ghosts[0]) ? pack.ghosts[0] : ok(mf[0]) ? mf[0] : null;
+    if (pose === 'walk') {
+      const cycle = [ext[0], mf[2], ext[1], mf[3]].filter(ok);
+      if (cycle.length) frame = cycle[Math.floor(time * 6.4) % cycle.length];
+    } else if (pose === 'reach') {
+      const cycle = [mf[4], pack.ghosts[1], mf[4], mf[0]].filter(ok);
+      if (cycle.length) frame = cycle[Math.floor(time * 2.1) % cycle.length];
+    } else if (pose === 'comfort') {
+      const cycle = [mf[5], ext[2], mf[4]].filter(ok);
+      if (cycle.length) frame = cycle[Math.floor(time * 1.8) % cycle.length];
+    } else if (pose === 'kneel') {
+      const cycle = [mf[5], ext[2]].filter(ok);
+      if (cycle.length) frame = cycle[Math.floor(time * 1.4) % cycle.length];
+    } else if (pose === 'wave') {
+      const cycle = [ext[3], mf[7]].filter(ok);
+      if (cycle.length) frame = cycle[Math.floor(time * 3.8) % cycle.length];
+    } else if (pose === 'heart') {
+      const cycle = [mf[1], mf[4], baseIdle].filter(ok);
+      if (cycle.length) frame = cycle[Math.floor(time * 1.6) % cycle.length];
+    } else if (pose === 'lookUp') {
+      const cycle = [mf[0], mf[1], baseIdle].filter(ok);
+      if (cycle.length) frame = cycle[Math.floor(time * 1.5) % cycle.length];
+    } else {
+      // Lush breathing + soft blinking + subtle veil sway idle loop
+      const cycle = [baseIdle, mf[0], mf[1], mf[0], baseIdle, mf[4]].filter(ok);
+      if (cycle.length) {
+        const seqIdx = Math.floor(time * 1.65) % 8;
+        frame = cycle[seqIdx === 2 ? 2 : seqIdx === 6 ? 1 : seqIdx % Math.max(1, Math.min(2, cycle.length))];
+      }
+    }
+    if (!frame && pack.ghosts.length === 4) {
+      frame = pose === 'reach' || pose === 'comfort' ? pack.ghosts[1] : pack.ghosts[0];
+    }
+  } else {
+    // Beloved (love)
+    // loveFluid: [0:idle, 1:blink, (skip 2), 3:walkMid, 4:reachOne, 5:reachBoth, 6:heartSmile, 7:waveBack]
+    // loveExprFluid: [0..3:walkCycle, 4:sorrow, 5:blinkListen, 6:welcome, 7:waveBack]
+    const lf = pack.loveFluid;
+    const le = pack.loveExprFluid;
+    const baseIdle = ok(pack.ghosts[2]) ? pack.ghosts[2] : ok(lf[0]) ? lf[0] : null;
+    if (pose === 'walk') {
+      const cycle = [ext[0], le[0], le[1], lf[3], ext[1], le[2], le[3]].filter(ok);
+      if (cycle.length) frame = cycle[Math.floor(time * 7.8) % cycle.length];
+    } else if (pose === 'reach') {
+      const cycle = [lf[4], le[6], lf[5], ext[2]].filter(ok);
+      if (cycle.length) frame = cycle[Math.floor(time * 2.4) % cycle.length];
+    } else if (pose === 'comfort') {
+      const cycle = [ext[2], lf[5], le[6], lf[6]].filter(ok);
+      if (cycle.length) frame = cycle[Math.floor(time * 2.0) % cycle.length];
+    } else if (pose === 'heart') {
+      const cycle = [ext[3], lf[6], le[5]].filter(ok);
+      if (cycle.length) frame = cycle[Math.floor(time * 1.9) % cycle.length];
+    } else if (pose === 'wave') {
+      const cycle = [lf[7], le[7]].filter(ok);
+      if (cycle.length) frame = cycle[Math.floor(time * 3.8) % cycle.length];
+    } else if (pose === 'sit') {
+      frame = ok(pack.ghosts[3]) ? pack.ghosts[3] : ok(le[4]) ? le[4] : baseIdle;
+    } else if (pose === 'kneel') {
+      const cycle = [le[4], pack.ghosts[3], le[5]].filter(ok);
+      if (cycle.length) frame = cycle[Math.floor(time * 1.5) % cycle.length];
+    } else if (pose === 'lookUp') {
+      const cycle = [lf[0], lf[1], le[5]].filter(ok);
+      if (cycle.length) frame = cycle[Math.floor(time * 1.7) % cycle.length];
+    } else {
+      // Lush breathing + hair ripple + soft smiling blink idle cycle
+      const cycle = [baseIdle, lf[0], lf[1], le[5], lf[0], le[0]].filter(ok);
+      if (cycle.length) {
+        frame = cycle[Math.floor(time * 2.1) % cycle.length];
+      }
+    }
+    if (!frame && pack.ghosts.length === 4) {
+      frame = pose === 'sit' ? pack.ghosts[3] : pack.ghosts[2];
+    }
   }
 
   if (frame) {
-    // Gentle waving sway when bidding farewell
+    // Gentle waving/swaying body rhythm
     if (pose === 'wave') {
-      ctx.rotate(Math.sin(time * 5.2) * 0.035);
+      ctx.rotate(Math.sin(time * 4.8) * 0.032);
+    } else if (!isWalking && pose !== 'sit' && pose !== 'kneel') {
+      ctx.rotate(Math.sin(time * 1.45 + (character === 'mother' ? 0.4 : 1.8)) * 0.014);
     }
-    drawFrameAnchored(ctx, frame, targetH / refH);
+    drawFrameAnchored(ctx, frame, targetH / Math.max(1, frame.h));
     ctx.restore();
     return;
   }
@@ -1498,21 +1700,48 @@ export function drawProp(
       break;
     }
     case 'torch': {
-      // Wrought-iron bracket sconce with real animated 8-frame burning fire sprites!
+      // Ornate wrought-iron gothic standing torch with 8-frame pixel-art animated flame & embers
       const cx = x + w / 2;
-      px(ctx, cx - 3, y + 18, 6, h - 18, '#262120');
-      px(ctx, cx - 8, y + 14, 16, 6, '#3d3330'); // iron flame cup
-      const flick = Math.sin(time * 16 + x) * 4;
-      const g = ctx.createRadialGradient(cx, y + 8, 2, cx, y + 8, 72 + flick);
-      g.addColorStop(0, 'rgba(255, 184, 96, 0.42)');
-      g.addColorStop(0.45, 'rgba(214, 106, 48, 0.14)');
+      const baseBottom = y + h;
+      const pack = getSpritePack();
+      const flick = Math.sin(time * 15 + x * 0.2) * 5;
+      const glowY = y + Math.max(10, h * 0.26);
+      const g = ctx.createRadialGradient(cx, glowY, 3, cx, glowY, 82 + flick);
+      g.addColorStop(0, 'rgba(255, 192, 108, 0.44)');
+      g.addColorStop(0.45, 'rgba(218, 108, 44, 0.16)');
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(cx, y + 8, 72 + flick, 0, Math.PI * 2);
+      ctx.arc(cx, glowY, 82 + flick, 0, Math.PI * 2);
       ctx.fill();
 
-      const pack = getSpritePack();
+      if (pack.torchFrames.length >= 8) {
+        const fIdx = Math.floor(time * 10.5 + x * 0.11) % pack.torchFrames.length;
+        const tf = pack.torchFrames[fIdx];
+        if (tf && tf.h > 8) {
+          const targetH = Math.max(76, h * 1.38);
+          const scale = targetH / tf.h;
+          const dw = Math.round(tf.w * scale);
+          const dh = Math.round(tf.h * scale);
+          const prevSmooth = ctx.imageSmoothingEnabled;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(tf.canvas, Math.round(cx - dw / 2), Math.round(baseBottom - dh + 3), dw, dh);
+          ctx.imageSmoothingEnabled = prevSmooth;
+          // Soft ambient rising spark embers
+          for (let s = 0; s < 2; s++) {
+            const sp = (time * 1.15 + s * 0.5 + x * 0.03) % 1;
+            const sx = cx + Math.sin(sp * 8 + s * 2.7 + x) * 6;
+            const sy = glowY - sp * 32;
+            ctx.fillStyle = `rgba(255, 208, 118, ${(1 - sp) * 0.85})`;
+            ctx.fillRect(Math.round(sx), Math.round(sy), 2, 2);
+          }
+          break;
+        }
+      }
+
+      // Fallback before sprite sheet finishes loading
+      px(ctx, cx - 3, y + 18, 6, h - 18, '#262120');
+      px(ctx, cx - 8, y + 14, 16, 6, '#3d3330');
       if (pack.fireFrames.length >= 8) {
         const fIdx = Math.floor(time * 11 + x * 0.13) % pack.fireFrames.length;
         const ff = pack.fireFrames[fIdx];
@@ -1600,7 +1829,8 @@ export function drawPuzzleNode(
   x: number,
   y: number,
   activated: boolean,
-  time: number
+  time: number,
+  pullProgress?: number
 ): void {
   ctx.save();
   const pulse = Math.sin(time * 5.2 + x * 0.05) * 4;
@@ -1642,17 +1872,47 @@ export function drawPuzzleNode(
       px(ctx, x - 10, y - 46, 20, 4, '#1b1d24');
     }
   } else if (kind === 'lever') {
-    px(ctx, x - 14, y - 12, 28, 12, '#30343d');
-    ctx.strokeStyle = '#737985';
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(x, y - 12);
-    ctx.lineTo(x + (activated ? 16 : -16), y - 48);
-    ctx.stroke();
-    ctx.fillStyle = activated ? '#e6c280' : '#808794';
-    ctx.beginPath();
-    ctx.arc(x + (activated ? 16 : -16), y - 48, 6, 0, Math.PI * 2);
-    ctx.fill();
+    const pack = getSpritePack();
+    // Clean 7-frame sequential pull animation (skipping index 6 which snapped left)
+    const leverSeq = [0, 1, 2, 3, 4, 5, 7];
+    if (pack.leverFrames.length >= 8) {
+      const t = activated ? Math.max(0, Math.min(1, pullProgress ?? 1)) : 0;
+      const seqIdx = Math.min(leverSeq.length - 1, Math.floor(t * (leverSeq.length - 1) + 0.001));
+      const lf = pack.leverFrames[leverSeq[seqIdx]];
+      if (lf && lf.h > 8) {
+        const targetH = 74;
+        const scale = targetH / lf.h;
+        const dw = Math.round(lf.w * scale);
+        const dh = Math.round(lf.h * scale);
+        const prevSmooth = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(lf.canvas, Math.round(x - dw / 2), Math.round(y - dh + 2), dw, dh);
+        ctx.imageSmoothingEnabled = prevSmooth;
+        // Subtle pulsing golden aura around engaged crystal pommel
+        if (activated && t >= 0.99) {
+          const glowPulse = 0.25 + Math.sin(time * 4.5 + x) * 0.09;
+          const orbG = ctx.createRadialGradient(x + 20, y - 34, 2, x + 20, y - 34, 24);
+          orbG.addColorStop(0, `rgba(255, 224, 140, ${glowPulse})`);
+          orbG.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = orbG;
+          ctx.beginPath();
+          ctx.arc(x + 20, y - 34, 24, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else {
+      px(ctx, x - 14, y - 12, 28, 12, '#30343d');
+      ctx.strokeStyle = '#737985';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 12);
+      ctx.lineTo(x + (activated ? 16 : -16), y - 48);
+      ctx.stroke();
+      ctx.fillStyle = activated ? '#e6c280' : '#808794';
+      ctx.beginPath();
+      ctx.arc(x + (activated ? 16 : -16), y - 48, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (kind === 'rune' || kind === 'mirror_pillar') {
     px(ctx, x - 14, y - 64, 28, 64, '#2a303d');
     px(ctx, x - 10, y - 68, 20, 8, '#3d4657');

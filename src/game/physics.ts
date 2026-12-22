@@ -164,6 +164,29 @@ export function resolveAxisCollisions(
   }
 }
 
+export function isBossArenaLocked(
+  boss: { active: boolean; defeated: boolean } | null | undefined
+): boolean {
+  return Boolean(boss && boss.active && !boss.defeated);
+}
+
+export function clampPlayerToBossArena(
+  body: { x: number; w: number; vx: number; onWall: -1 | 0 | 1 },
+  arenaMinX: number,
+  arenaMaxX: number
+): void {
+  const maxX = Math.max(arenaMinX, arenaMaxX - body.w);
+  if (body.x < arenaMinX) {
+    body.x = arenaMinX;
+    if (body.vx < 0) body.vx = 0;
+    body.onWall = -1;
+  } else if (body.x > maxX) {
+    body.x = maxX;
+    if (body.vx > 0) body.vx = 0;
+    body.onWall = 1;
+  }
+}
+
 export function applyVariableJumpCut(vy: number, jumpReleased: boolean): number {
   if (jumpReleased && vy < -80) {
     return vy * PLAYER_PHYSICS.jumpCutMultiplier;

@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Flame, Hand, Heart, Sword, ArrowUp, Sparkles } from 'lucide-react';
 import { UI_STRINGS } from '../game/localization';
-import type { HudSnapshot, Language } from '../game/types';
+import { mergeTouchLayout } from '../game/touchLayout';
+import type { HudSnapshot, Language, TouchControlId, TouchLayout } from '../game/types';
 
 interface MobileControlsProps {
   hud: HudSnapshot;
   lang: Language;
   setting: 'auto' | 'on' | 'off';
+  layout?: TouchLayout;
   onMove: (dir: -1 | 0 | 1, downHeld: boolean) => void;
   onAction: (action: 'jump' | 'attack' | 'heavy' | 'interact' | 'mend') => void;
   onReleaseJump: () => void;
@@ -22,11 +24,13 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   hud,
   lang,
   setting,
+  layout,
   onMove,
   onAction,
   onReleaseJump,
 }) => {
   const ui = UI_STRINGS[lang];
+  const resolvedLayout = mergeTouchLayout(layout);
   const [isTouch, setIsTouch] = useState<boolean>(() => detectTouchDevice());
   const [isPortrait, setIsPortrait] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerHeight > window.innerWidth && window.innerWidth < 820 : false
@@ -108,16 +112,18 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     const rect = el.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
+    const slotScale = resolvedLayout.joystick.scale;
+    const maxR = MAX_RADIUS * slotScale;
     let dx = e.clientX - cx;
     let dy = e.clientY - cy;
     const dist = Math.hypot(dx, dy);
-    if (dist > MAX_RADIUS) {
-      dx = (dx / dist) * MAX_RADIUS;
-      dy = (dy / dist) * MAX_RADIUS;
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
     }
-    setThumb({ x: dx, y: dy, active: true });
-    const normX = dx / MAX_RADIUS;
-    const normY = dy / MAX_RADIUS;
+    setThumb({ x: dx / slotScale, y: dy / slotScale, active: true });
+    const normX = dx / maxR;
+    const normY = dy / maxR;
     const dir: -1 | 0 | 1 = normX < -0.22 ? -1 : normX > 0.22 ? 1 : 0;
     onMove(dir, normY > 0.58);
   };
@@ -153,13 +159,23 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     hud.promptHint?.text.includes('مجمر') ||
     hud.promptHint?.text.includes('إشعال');
 
+  const slotTransform = (id: TouchControlId): React.CSSProperties => {
+    const s = resolvedLayout[id];
+    return {
+      left: `${s.x}%`,
+      top: `${s.y}%`,
+      opacity: s.opacity,
+      transform: `translate(-50%, -50%) scale(${s.scale})`,
+    };
+  };
+
   return (
     <div
       className="fixed inset-0 pointer-events-none z-40 select-none touch-none"
       dir="ltr"
       data-testid="mobile-controls"
     >
-      {/* LEFT: Translucent Virtual Joystick */}
+      {/* Translucent Virtual Joystick (Custom Position / Size / Opacity) */}
       {hud.mode === 'playing' && (
         <div
           ref={padRef}
@@ -168,8 +184,9 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           onPointerUp={handleStickUp}
           onPointerCancel={handleStickUp}
           aria-label="Move Joystick"
-          className="pointer-events-auto touch-none fixed left-5 bottom-5 w-28 h-28 rounded-full border flex items-center justify-center transition-opacity"
+          className="pointer-events-auto touch-none fixed w-28 h-28 rounded-full border flex items-center justify-center transition-opacity"
           style={{
+            ...slotTransform('joystick'),
             backgroundColor: thumb.active ? 'rgba(20, 24, 34, 0.34)' : 'rgba(12, 15, 22, 0.2)',
             borderColor: thumb.active ? 'rgba(232, 224, 206, 0.42)' : 'rgba(214, 207, 194, 0.2)',
           }}
@@ -192,136 +209,130 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         </div>
       )}
 
-      {/* RIGHT: Sleek Semi-Transparent Action Buttons */}
-      <div className="fixed right-5 bottom-5 flex flex-col items-end gap-3 pointer-events-none">
-        {/* Contextual Interact / Light Fire / Skip Dialogue button — ONLY shown when relevant */}
-        <div className="flex items-center gap-2.5">
-          {hud.mode === 'playing' && hud.canMend && (
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onAction('mend');
-              }}
-              aria-label={ui.mendAction}
-              className="pointer-events-auto touch-none h-10 px-3 rounded-full border flex items-center gap-1.5 text-[11px] font-medium text-[#f5e3be] active:scale-95 transition-transform"
-              style={{
-                backgroundColor: 'rgba(130, 86, 28, 0.32)',
-                borderColor: 'rgba(245, 212, 148, 0.5)',
-              }}
-            >
-              <Heart className="w-3.5 h-3.5" />
-              <span>{ui.mendAction}</span>
-            </button>
+      {/* Independently Positioned Action Buttons */}
+      {hud.mode === 'playing' && hud.canMend && (
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onAction('mend');
+          }}
+          aria-label={ui.mendAction}
+          className="fixed pointer-events-auto touch-none h-10 px-3 rounded-full border flex items-center gap-1.5 text-[11px] font-medium text-[#f5e3be] active:brightness-125 transition-[filter]"
+          style={{
+            ...slotTransform('mend'),
+            backgroundColor: 'rgba(130, 86, 28, 0.32)',
+            borderColor: 'rgba(245, 212, 148, 0.5)',
+          }}
+        >
+          <Heart className="w-3.5 h-3.5" />
+          <span>{ui.mendAction}</span>
+        </button>
+      )}
+
+      {showContextualInteract && (
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onAction('interact');
+          }}
+          data-testid="mobile-interact-btn"
+          aria-label={hud.mode === 'dialogue' ? 'Continue dialogue' : hud.promptHint?.text || 'Interact'}
+          className="fixed pointer-events-auto touch-none h-11 px-3.5 rounded-full border flex items-center gap-1.5 text-xs text-[#f2ece0] active:brightness-125 transition-[filter] animate-subtle-in whitespace-nowrap"
+          style={{
+            ...slotTransform('interact'),
+            backgroundColor: isFireHint
+              ? 'rgba(168, 92, 24, 0.36)'
+              : 'rgba(18, 22, 32, 0.42)',
+            borderColor: isFireHint
+              ? 'rgba(255, 204, 128, 0.62)'
+              : 'rgba(232, 224, 206, 0.44)',
+          }}
+        >
+          {isFireHint ? (
+            <Flame className="w-4 h-4 text-[#ffd08a]" />
+          ) : (
+            <Hand className="w-3.5 h-3.5 text-[#dce6f2]" />
           )}
+          <span>
+            {hud.mode === 'dialogue'
+              ? lang === 'ar'
+                ? 'التالي'
+                : 'Next'
+              : hud.promptHint?.text}
+          </span>
+        </button>
+      )}
 
-          {showContextualInteract && (
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onAction('interact');
-              }}
-              data-testid="mobile-interact-btn"
-              aria-label={hud.mode === 'dialogue' ? 'Continue dialogue' : hud.promptHint?.text || 'Interact'}
-              className="pointer-events-auto touch-none h-11 px-3.5 rounded-full border flex items-center gap-1.5 text-xs text-[#f2ece0] active:scale-95 transition-transform animate-subtle-in"
-              style={{
-                backgroundColor: isFireHint
-                  ? 'rgba(168, 92, 24, 0.36)'
-                  : 'rgba(18, 22, 32, 0.42)',
-                borderColor: isFireHint
-                  ? 'rgba(255, 204, 128, 0.62)'
-                  : 'rgba(232, 224, 206, 0.44)',
-              }}
-            >
-              {isFireHint ? (
-                <Flame className="w-4 h-4 text-[#ffd08a]" />
-              ) : (
-                <Hand className="w-3.5 h-3.5 text-[#dce6f2]" />
-              )}
-              <span>
-                {hud.mode === 'dialogue'
-                  ? lang === 'ar'
-                    ? 'التالي'
-                    : 'Next'
-                  : hud.promptHint?.text}
-              </span>
-            </button>
-          )}
-        </div>
+      {hud.mode === 'playing' && hud.areaId !== 'prologue' && (
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onAction('heavy');
+          }}
+          aria-label="Heavy Attack"
+          className="fixed pointer-events-auto touch-none w-11 h-11 rounded-full border flex items-center justify-center text-[#ecd6b0] active:brightness-125 transition-[filter]"
+          style={{
+            ...slotTransform('heavy'),
+            backgroundColor: 'rgba(18, 20, 28, 0.24)',
+            borderColor: 'rgba(232, 206, 152, 0.3)',
+          }}
+        >
+          <Sparkles className="w-4 h-4" />
+        </button>
+      )}
 
-        {/* Core compact Jump + Sword Attack cluster */}
-        {hud.mode === 'playing' && (
-          <div className="flex items-end gap-3">
-            {/* Heavy sword button (smaller secondary) */}
-            {hud.areaId !== 'prologue' && (
-              <button
-                type="button"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onAction('heavy');
-                }}
-                aria-label="Heavy Attack"
-                className="pointer-events-auto touch-none w-11 h-11 rounded-full border flex items-center justify-center text-[#ecd6b0] active:scale-90 transition-transform mb-1"
-                style={{
-                  backgroundColor: 'rgba(18, 20, 28, 0.24)',
-                  borderColor: 'rgba(232, 206, 152, 0.3)',
-                }}
-              >
-                <Sparkles className="w-4 h-4" />
-              </button>
-            )}
+      {hud.mode === 'playing' && hud.areaId !== 'prologue' && (
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onAction('attack');
+          }}
+          aria-label="Attack"
+          data-testid="mobile-attack-btn"
+          className="fixed pointer-events-auto touch-none w-14 h-14 rounded-full border flex items-center justify-center text-[#f2ece0] active:brightness-125 transition-[filter]"
+          style={{
+            ...slotTransform('attack'),
+            backgroundColor: 'rgba(26, 22, 28, 0.3)',
+            borderColor: 'rgba(236, 226, 206, 0.42)',
+          }}
+        >
+          <Sword className="w-5 h-5" />
+        </button>
+      )}
 
-            {/* Primary Sword Attack button */}
-            {hud.areaId !== 'prologue' && (
-              <button
-                type="button"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onAction('attack');
-                }}
-                aria-label="Attack"
-                data-testid="mobile-attack-btn"
-                className="pointer-events-auto touch-none w-14 h-14 rounded-full border flex items-center justify-center text-[#f2ece0] active:scale-90 transition-transform"
-                style={{
-                  backgroundColor: 'rgba(26, 22, 28, 0.3)',
-                  borderColor: 'rgba(236, 226, 206, 0.42)',
-                }}
-              >
-                <Sword className="w-5 h-5" />
-              </button>
-            )}
-
-            {/* Primary Jump button */}
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onAction('jump');
-              }}
-              onPointerUp={(e) => {
-                e.preventDefault();
-                onReleaseJump();
-              }}
-              onPointerCancel={() => onReleaseJump()}
-              aria-label="Jump"
-              data-testid="mobile-jump-btn"
-              className="pointer-events-auto touch-none w-14 h-14 rounded-full border flex items-center justify-center text-[#e8f0fa] active:scale-90 transition-transform mb-3"
-              style={{
-                backgroundColor: 'rgba(18, 24, 34, 0.3)',
-                borderColor: 'rgba(196, 220, 242, 0.42)',
-              }}
-            >
-              <ArrowUp className="w-5 h-5" />
-            </button>
-          </div>
-        )}
-      </div>
+      {hud.mode === 'playing' && (
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onAction('jump');
+          }}
+          onPointerUp={(e) => {
+            e.preventDefault();
+            onReleaseJump();
+          }}
+          onPointerCancel={() => onReleaseJump()}
+          aria-label="Jump"
+          data-testid="mobile-jump-btn"
+          className="fixed pointer-events-auto touch-none w-14 h-14 rounded-full border flex items-center justify-center text-[#e8f0fa] active:brightness-125 transition-[filter]"
+          style={{
+            ...slotTransform('jump'),
+            backgroundColor: 'rgba(18, 24, 34, 0.3)',
+            borderColor: 'rgba(196, 220, 242, 0.42)',
+          }}
+        >
+          <ArrowUp className="w-5 h-5" />
+        </button>
+      )}
     </div>
   );
 };

@@ -123,6 +123,23 @@ export interface UiStrings {
   touchAuto: string;
   touchOn: string;
   touchOff: string;
+  customizeTouchBtn: string;
+  touchEditorTitle: string;
+  touchEditorHint: string;
+  touchSizeLabel: string;
+  touchOpacityLabel: string;
+  touchApplyOpacityAll: string;
+  touchResetDefaults: string;
+  touchSavedAuto: string;
+  touchDoneBtn: string;
+  touchBtnJoystick: string;
+  touchBtnJump: string;
+  touchBtnAttack: string;
+  touchBtnHeavy: string;
+  touchBtnInteract: string;
+  touchBtnMend: string;
+  creditsCreatedBy: string;
+  creditsCreatorNote: string;
   rotateLandscapeTitle: string;
   rotateLandscapeSub: string;
   puzzleSelectHint: string;
@@ -275,6 +292,23 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     touchAuto: 'Auto',
     touchOn: 'On',
     touchOff: 'Off',
+    customizeTouchBtn: 'Customize Layout',
+    touchEditorTitle: 'Customize Mobile Controls',
+    touchEditorHint: 'Drag any button or the joystick freely. Changes save automatically.',
+    touchSizeLabel: 'Size',
+    touchOpacityLabel: 'Opacity',
+    touchApplyOpacityAll: 'Apply opacity to all',
+    touchResetDefaults: 'Reset Layout',
+    touchSavedAuto: 'Saved automatically',
+    touchDoneBtn: 'Done',
+    touchBtnJoystick: 'Joystick',
+    touchBtnJump: 'Jump',
+    touchBtnAttack: 'Attack',
+    touchBtnHeavy: 'Heavy',
+    touchBtnInteract: 'Interact',
+    touchBtnMend: 'Mend',
+    creditsCreatedBy: 'Created, Designed & Developed by',
+    creditsCreatorNote: 'A solo independent project',
     rotateLandscapeTitle: 'Rotate Your Device',
     rotateLandscapeSub: 'Play in landscape for the full view',
     puzzleSelectHint: 'Select a recovered piece to read it',
@@ -454,6 +488,23 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     touchAuto: 'تلقائي',
     touchOn: 'تشغيل',
     touchOff: 'إيقاف',
+    customizeTouchBtn: 'تخصيص أماكن الأزرار',
+    touchEditorTitle: 'تخصيص أزرار التحكم للهاتف',
+    touchEditorHint: 'اسحب أي زر أو عصا التحكم بحرية على الشاشة. يتم حفظ التعديلات تلقائيًا.',
+    touchSizeLabel: 'الحجم',
+    touchOpacityLabel: 'الشفافية',
+    touchApplyOpacityAll: 'تطبيق الشفافية للكل',
+    touchResetDefaults: 'استعادة الافتراضي',
+    touchSavedAuto: 'يُحفظ تلقائيًا',
+    touchDoneBtn: 'تم',
+    touchBtnJoystick: 'عصا الحركة',
+    touchBtnJump: 'القفز',
+    touchBtnAttack: 'الهجوم',
+    touchBtnHeavy: 'الهجوم الثقيل',
+    touchBtnInteract: 'التفاعل',
+    touchBtnMend: 'الترميم',
+    creditsCreatedBy: 'فكرة وتصميم وبرمجة بالكامل',
+    creditsCreatorNote: 'مشروع مستقل فردي بالكامل',
     rotateLandscapeTitle: 'أدِر هاتفك بالعرض',
     rotateLandscapeSub: 'التجربة مصممة للعرض الأفقي',
     puzzleSelectHint: 'اختر قطعة ذكرى مكتملة لقراءتها',

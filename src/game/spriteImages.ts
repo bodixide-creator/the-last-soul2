@@ -18,6 +18,16 @@ export interface SpriteSheetPack {
   heroWalk: ExtractedFrame[];
   /** 4 dedicated dynamic sprint/run frames */
   heroRun: ExtractedFrame[];
+  /** 4 extra sequential idle breathing/cloak-sway frames */
+  heroIdleFluid: ExtractedFrame[];
+  /** 4 sequential jump anticipation/launch/apex/fall frames */
+  heroJumpFluid: ExtractedFrame[];
+  /** 4 in-between walk frames (combined with heroWalk => 8-frame stride!) */
+  heroWalkFluid: ExtractedFrame[];
+  /** 4 in-between run frames (combined with heroRun => 8-frame sprint!) */
+  heroRunFluid: ExtractedFrame[];
+  /** 8 sequential interaction, landing recovery & lantern-raise frames */
+  heroInteractFluid: ExtractedFrame[];
   /** 4 weapon art illustrations: 0=ashen_blade, 1=mirror_shard, 2=bell_hammer, 3=lantern_scythe */
   weaponIcons: ExtractedFrame[];
   /** Cached PNG data URLs for React HUD weapon slots */
@@ -29,6 +39,10 @@ export interface SpriteSheetPack {
   lovePortraitUrl?: string;
   /** 8 looping animated fire flame frames */
   fireFrames: ExtractedFrame[];
+  /** 8 animated wrought-iron gothic standing torch frames (full pole + flame) */
+  torchFrames: ExtractedFrame[];
+  /** 8 sequential gothic stone-and-iron mechanical lever pull frames (skip index 6) */
+  leverFrames: ExtractedFrame[];
   /** 8 enemy attack VFX frames */
   enemyVfx: ExtractedFrame[];
   /** 8 hero weapon slash & hit VFX frames */
@@ -39,6 +53,12 @@ export interface SpriteSheetPack {
   motherExt: ExtractedFrame[];
   /** 4 extended beloved frames: 0=walkA,1=walkB,2=reachOut,3=heartSmile */
   loveExt: ExtractedFrame[];
+  /** 8 fluid Mother frames: 0=idle,1=blink,2=walkA,3=walkB,4=reachOne,5=kneelComfort,6=skip,7=waveBack */
+  motherFluid: ExtractedFrame[];
+  /** 8 fluid Beloved frames: 0=idle,1=blink,2=skip,3=walkMid,4=reachOne,5=reachBoth,6=heartSmile,7=waveBack */
+  loveFluid: ExtractedFrame[];
+  /** 8 clean Beloved expression & walk frames: 0..3=walkCycle, 4=sorrow, 5=blinkListen, 6=welcome, 7=waveBack */
+  loveExprFluid: ExtractedFrame[];
   /** 8 world obstacle & trap frames:
    * 0=pendulumBlade,1=spikesRetracted,2=spikesExtended,3=crusherBlock,
    * 4=floatingRunePlatform,5=crackedBridgePlank,6=memoryLocketRelic,7=crystalEchoShard */
@@ -86,12 +106,20 @@ export const SPRITE_SHEET_URLS = {
   heroExtra: '/src/assets/images/hero_extra_sheet_1797884285143.jpg',
   heroInteract: '/src/assets/images/hero_interact_sheet_1797919561273.jpg',
   heroWalkRun: '/src/assets/images/hero_walk_run_sheet_1797885305807.jpg',
+  heroFluidJumpIdle: '/src/assets/images/hero_fluid_jump_idle_1797965660646.jpg',
+  heroFluidStride: '/src/assets/images/hero_fluid_stride_1797965660427.jpg',
+  heroFluidInteract: '/src/assets/images/hero_fluid_interact_sheet_1797965676750.jpg',
   weaponIcons: '/src/assets/images/weapons_icons_sheet_1797885306694.jpg',
   fireTorch: '/src/assets/images/fire_torch_sheet_1797885309508.jpg',
+  torchAnimated: '/src/assets/images/torch_animated_sheet_1797966379415.jpg',
+  leverAnimated: '/src/assets/images/lever_animated_sheet_1797966378565.jpg',
   enemyVfx: '/src/assets/images/enemy_attacks_vfx_sheet_1797885309479.jpg',
   slashVfx: '/src/assets/images/weapon_slashes_vfx_sheet_1797885308483.jpg',
   ghosts: '/src/assets/images/ghost_companions_sheet_1797883388428.jpg',
   ghostsExt: '/src/assets/images/ghosts_extended_sheet_1797919559589.jpg',
+  motherFluid: '/src/assets/images/mother_fluid_anim_1797965661269.jpg',
+  loveFluid: '/src/assets/images/love_fluid_anim_1797965661829.jpg',
+  loveExprFluid: '/src/assets/images/love_fluid_expressions_1797965677577.jpg',
   worldObstacles: '/src/assets/images/world_obstacles_sheet_1797919560438.jpg',
   storyCollectibles: '/src/assets/images/story_collectibles_sheet_1797919574882.jpg',
   enemiesOne: '/src/assets/images/enemies_sheet_one_1797884284537.jpg',
@@ -273,7 +301,13 @@ function sliceSheetByRows(
   img: HTMLImageElement,
   rows: number,
   cols: number,
-  options?: { stripGridLines?: boolean; makeFlash?: boolean; cellInset?: number; strictGrid?: boolean }
+  options?: {
+    stripGridLines?: boolean;
+    makeFlash?: boolean;
+    cellInset?: number;
+    strictGrid?: boolean;
+    keepCellBounds?: boolean;
+  }
 ): ExtractedFrame[][] {
   const off = prepareChromaCanvas(img, options?.stripGridLines ?? false);
   const srcW = off.width;
@@ -300,6 +334,25 @@ function sliceSheetByRows(
     for (let c = 0; c < cols; c++) {
       const sx = colSplits[c] + inset;
       const cellW = Math.max(1, colSplits[c + 1] - colSplits[c] - inset * 2);
+
+      if (options?.keepCellBounds) {
+        const fc = document.createElement('canvas');
+        fc.width = cellW;
+        fc.height = rowH;
+        const fctx = fc.getContext('2d');
+        if (fctx) {
+          fctx.imageSmoothingEnabled = false;
+          fctx.drawImage(off, sx, sy, cellW, rowH, 0, 0, cellW, rowH);
+        }
+        rowFrames.push({
+          canvas: fc,
+          flashCanvas: options?.makeFlash ? buildFlashCanvas(fc, cellW, rowH) : undefined,
+          w: cellW,
+          h: rowH,
+        });
+        continue;
+      }
+
       const cell = octx.getImageData(sx, sy, cellW, rowH);
       const cd = cell.data;
 
@@ -413,14 +466,24 @@ export function getSpritePack(): SpriteSheetPack {
       heroInteract: [],
       heroWalk: [],
       heroRun: [],
+      heroIdleFluid: [],
+      heroJumpFluid: [],
+      heroWalkFluid: [],
+      heroRunFluid: [],
+      heroInteractFluid: [],
       weaponIcons: [],
       weaponIconUrls: {},
       fireFrames: [],
+      torchFrames: [],
+      leverFrames: [],
       enemyVfx: [],
       slashVfx: [],
       ghosts: [],
       motherExt: [],
       loveExt: [],
+      motherFluid: [],
+      loveFluid: [],
+      loveExprFluid: [],
       worldObstacles: [],
       collectiblesFrameA: [],
       collectiblesFrameB: [],
@@ -483,6 +546,8 @@ export function getSpritePack(): SpriteSheetPack {
         storyCollectiblesImg,
         storyFlashImg,
         fireTorchImg,
+        torchAnimatedImg,
+        leverAnimatedImg,
         slashVfxImg,
       ] = await Promise.all([
         loadImage(SPRITE_SHEET_URLS.heroExtra),
@@ -493,6 +558,8 @@ export function getSpritePack(): SpriteSheetPack {
         loadImage(SPRITE_SHEET_URLS.storyCollectibles),
         loadImage(SPRITE_SHEET_URLS.storyFlash),
         loadImage(SPRITE_SHEET_URLS.fireTorch),
+        loadImage(SPRITE_SHEET_URLS.torchAnimated),
+        loadImage(SPRITE_SHEET_URLS.leverAnimated),
         loadImage(SPRITE_SHEET_URLS.slashVfx),
       ]);
       if (!cachedPack) return;
@@ -516,6 +583,55 @@ export function getSpritePack(): SpriteSheetPack {
         const rows = sliceSheetByRows(ghostsExtImg, 2, 4, { cellInset: 3 });
         cachedPack.motherExt = rows[0] ?? [];
         cachedPack.loveExt = rows[1] ?? [];
+      }
+      await yieldToMain();
+      // Load high-frame-count fluid animation sheets in parallel right after critical pack
+      const [
+        heroFluidJumpIdleImg,
+        heroFluidStrideImg,
+        heroFluidInteractImg,
+        motherFluidImg,
+        loveFluidImg,
+        loveExprFluidImg,
+      ] = await Promise.all([
+        loadImage(SPRITE_SHEET_URLS.heroFluidJumpIdle),
+        loadImage(SPRITE_SHEET_URLS.heroFluidStride),
+        loadImage(SPRITE_SHEET_URLS.heroFluidInteract),
+        loadImage(SPRITE_SHEET_URLS.motherFluid),
+        loadImage(SPRITE_SHEET_URLS.loveFluid),
+        loadImage(SPRITE_SHEET_URLS.loveExprFluid),
+      ]);
+      if (!cachedPack) return;
+      if (heroFluidJumpIdleImg) {
+        const rows = sliceSheetByRows(heroFluidJumpIdleImg, 2, 4, { strictGrid: true, makeFlash: true, cellInset: 3 });
+        cachedPack.heroIdleFluid = rows[0] ?? [];
+        cachedPack.heroJumpFluid = rows[1] ?? [];
+      }
+      await yieldToMain();
+      if (heroFluidStrideImg) {
+        const rows = sliceSheetByRows(heroFluidStrideImg, 2, 4, { strictGrid: true, makeFlash: true, cellInset: 3 });
+        cachedPack.heroWalkFluid = rows[0] ?? [];
+        cachedPack.heroRunFluid = rows[1] ?? [];
+      }
+      await yieldToMain();
+      if (heroFluidInteractImg) {
+        cachedPack.heroInteractFluid = sliceSheetByRows(heroFluidInteractImg, 2, 4, {
+          strictGrid: true,
+          makeFlash: true,
+          cellInset: 3,
+        }).flat();
+      }
+      await yieldToMain();
+      if (motherFluidImg) {
+        cachedPack.motherFluid = sliceSheetByRows(motherFluidImg, 2, 4, { strictGrid: true, cellInset: 3 }).flat();
+      }
+      await yieldToMain();
+      if (loveFluidImg) {
+        cachedPack.loveFluid = sliceSheetByRows(loveFluidImg, 2, 4, { strictGrid: true, cellInset: 3 }).flat();
+      }
+      await yieldToMain();
+      if (loveExprFluidImg) {
+        cachedPack.loveExprFluid = sliceSheetByRows(loveExprFluidImg, 2, 4, { strictGrid: true, cellInset: 3 }).flat();
       }
       await yieldToMain();
       if (weaponIconsImg) {
@@ -565,6 +681,22 @@ export function getSpritePack(): SpriteSheetPack {
         cachedPack.fireFrames = sliceSheetByRows(fireTorchImg, 2, 4, {
           stripGridLines: true,
           strictGrid: true,
+          cellInset: 6,
+        }).flat();
+      }
+      if (torchAnimatedImg) {
+        cachedPack.torchFrames = sliceSheetByRows(torchAnimatedImg, 2, 4, {
+          stripGridLines: true,
+          strictGrid: true,
+          keepCellBounds: true,
+          cellInset: 6,
+        }).flat();
+      }
+      if (leverAnimatedImg) {
+        cachedPack.leverFrames = sliceSheetByRows(leverAnimatedImg, 2, 4, {
+          stripGridLines: true,
+          strictGrid: true,
+          keepCellBounds: true,
           cellInset: 6,
         }).flat();
       }

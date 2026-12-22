@@ -11,12 +11,14 @@ import {
   canExecuteJump,
   canMendWithSouls,
   clampDt,
+  clampPlayerToBossArena,
   computeAttackDamage,
   computeBossPhase,
   computeLanternBonusDamage,
   getAreaEnemyDamage,
   getBossDamage,
   getSoulDropCount,
+  isBossArenaLocked,
   rectsOverlap,
   resolveAxisCollisions,
   type SolidSurface,
@@ -291,6 +293,7 @@ export class GameEngine {
   private activeWeaponId: WeaponId = 'ashen_blade';
   private activatedPuzzleNodes: Set<string> = new Set();
   private solvedGates: Set<string> = new Set();
+  private leverAnimTimes: Map<string, number> = new Map();
   private soulsCollected = 0;
   private soulPickupCombo = 0;
   private soulComboTimer = 0;
@@ -321,6 +324,7 @@ export class GameEngine {
   private cutsceneTargetOffsetX = 0;
   private cutsceneActors: CutsceneActorRuntime[] = [];
   private stationHornTimer = 5.5;
+  private playerLandTimer = 0;
 
   // Intro & Ending cinematics
   private introTimer = 0;
@@ -750,6 +754,7 @@ export class GameEngine {
     this.activeCheckpointIds.clear();
     this.activatedPuzzleNodes.clear();
     this.solvedGates.clear();
+    this.leverAnimTimes.clear();
     this.unlockedWeapons = ['ashen_blade'];
     this.activeWeaponId = 'ashen_blade';
     this.soulsCollected = 0;
@@ -1975,8 +1980,7 @@ export class GameEngine {
 
   private getSolids(): SolidSurface[] {
     const base: SolidSurface[] = this.area.platforms.filter((p) => {
-      // Never trap the player inside the boss arena — allow free backtracking to view the world!
-      if (p.bossGate) return false;
+      if (p.bossGate) return isBossArenaLocked(this.boss);
       if (p.puzzleGateId) return !this.solvedGates.has(p.puzzleGateId);
       return true;
     });
@@ -2157,6 +2161,9 @@ export class GameEngine {
     const node = this.area.puzzleNodes?.find((n) => n.id === id);
     if (!node || this.activatedPuzzleNodes.has(id)) return false;
     this.activatedPuzzleNodes.add(id);
+    if (node.kind === 'lever') {
+      this.leverAnimTimes.set(id, this.time);
+    }
     this.interactAnimName =
       node.kind === 'lever'
         ? 'pullLever'
@@ -2385,12 +2392,16 @@ export class GameEngine {
     const prevVy = p.vy;
     const dropThrough = this.padDownHeld || this.virtualDownHeld || this.heldKeys.has('ArrowDown') || this.heldKeys.has('KeyS');
     resolveAxisCollisions(p, dt, this.getSolids(), this.area.width, dropThrough);
+    if (this.boss && isBossArenaLocked(this.boss)) {
+      clampPlayerToBossArena(p, this.boss.def.arenaMinX, this.boss.def.arenaMaxX);
+    }
 
     // Landing feedback
     if (!wasGround && p.onGround) {
       const heavyLand = prevVy > 430;
       p.scaleX = heavyLand ? 1.24 : 1.14;
       p.scaleY = heavyLand ? 0.76 : 0.86;
+      this.playerLandTimer = heavyLand ? 0.18 : 0.1;
       this.audio.playLand(heavyLand);
       this.spawnParticles(p.x + p.w / 2, p.y + p.h, heavyLand ? 9 : 4, '#59606e', 75, 140, 2.5, 0.32);
     }
@@ -2416,9 +2427,13 @@ export class GameEngine {
     }
 
     // Animation state resolution
+    const prevAnimName = p.anim.name;
     p.anim.timer += dt;
     if (this.interactAnimTimer > 0) {
       this.interactAnimTimer = Math.max(0, this.interactAnimTimer - dt);
+    }
+    if (this.playerLandTimer > 0) {
+      this.playerLandTimer = Math.max(0, this.playerLandTimer - dt);
     }
     if (p.hurtTimer > 0) {
       p.anim.name = 'hurt';
@@ -2443,12 +2458,20 @@ export class GameEngine {
       p.anim.name = this.interactAnimName;
     } else if (!p.onGround) {
       p.anim.name = p.vy < 0 ? (p.jumpsRemaining === 0 ? 'doubleJump' : 'jump') : 'fall';
+    } else if (this.playerLandTimer > 0 && Math.abs(p.vx) < 140) {
+      p.anim.name = 'land';
     } else if (Math.abs(p.vx) > 24) {
       p.anim.name = Math.abs(p.vx) > 220 ? 'run' : 'walk';
     } else if (dropThrough) {
       p.anim.name = 'crouch';
     } else {
       p.anim.name = 'idle';
+    }
+    if (
+      p.anim.name !== prevAnimName &&
+      (p.anim.name === 'jump' || p.anim.name === 'land' || p.anim.name === 'doubleJump')
+    ) {
+      p.anim.timer = 0;
     }
   }
 
@@ -2917,6 +2940,9 @@ export class GameEngine {
         b.active = true;
         b.state = 'approach';
         b.stateTimer = 1.0;
+        p.x = Math.max(p.x, b.def.arenaMinX + 6);
+        this.addShake(0.45);
+        this.spawnParticles(b.def.arenaMinX - 10, p.y - 60, 26, '#c89bff', 140, -60, 4, 0.65);
         this.audio.playBossRoar();
         this.startDialogue(b.def.preDialogueId, () => {
           this.audio.setTheme('boss');
@@ -3713,13 +3739,21 @@ export class GameEngine {
 
     // Interactive Environmental Puzzle Nodes (braziers, levers, moon runes, totems, mirror pillars)
     for (const node of this.area.puzzleNodes ?? []) {
+      const active = this.activatedPuzzleNodes.has(node.id);
+      const started = this.leverAnimTimes.get(node.id);
+      const pullProgress = !active
+        ? 0
+        : started !== undefined
+        ? Math.min(1, (this.time - started) / 0.52)
+        : 1;
       drawPuzzleNode(
         ctx,
         node.kind,
         node.x,
         node.y,
-        this.activatedPuzzleNodes.has(node.id),
-        this.time
+        active,
+        this.time,
+        pullProgress
       );
     }
 
@@ -3786,11 +3820,46 @@ export class GameEngine {
       }
 
       if (pl.bossGate) {
-        // Non-blocking translucent threshold mist so the player always sees the boss territory and can retreat freely
-        ctx.fillStyle = 'rgba(130, 148, 178, 0.14)';
-        ctx.fillRect(pl.x + 6, pl.y, 4, pl.h);
-        ctx.fillStyle = 'rgba(205, 220, 240, 0.24)';
-        ctx.fillRect(pl.x + 7, pl.y, 2, pl.h);
+        // Full-height sealed gothic iron-and-rune boss barrier preventing retreat until victory
+        const gateTop = 0;
+        const gateBottom = pl.y + pl.h;
+        const gateH = gateBottom - gateTop;
+        const pulse = 0.55 + Math.sin(this.time * 4.2) * 0.16;
+
+        // Soft glowing mist field radiating inward
+        const bg = ctx.createLinearGradient(pl.x - 18, 0, pl.x + pl.w + 34, 0);
+        bg.addColorStop(0, 'rgba(138, 92, 168, 0)');
+        bg.addColorStop(0.45, `rgba(176, 118, 210, ${0.24 * pulse})`);
+        bg.addColorStop(0.6, `rgba(244, 198, 255, ${0.38 * pulse})`);
+        bg.addColorStop(1, 'rgba(138, 92, 168, 0)');
+        ctx.fillStyle = bg;
+        ctx.fillRect(pl.x - 18, gateTop, pl.w + 52, gateH);
+
+        // Heavy wrought-iron seal pillar bars
+        ctx.fillStyle = '#18141f';
+        ctx.fillRect(pl.x, gateTop, pl.w, gateH);
+        ctx.fillStyle = '#33293f';
+        ctx.fillRect(pl.x + 3, gateTop, pl.w - 6, gateH);
+        ctx.fillStyle = `rgba(232, 178, 255, ${0.78 * pulse})`;
+        ctx.fillRect(pl.x + pl.w / 2 - 2, gateTop, 4, gateH);
+        ctx.fillStyle = 'rgba(255, 240, 255, 0.9)';
+        ctx.fillRect(pl.x + pl.w / 2 - 1, gateTop, 2, gateH);
+
+        // Horizontal forged iron bands & glowing diamond seal sigils
+        for (let gy = 48; gy < gateBottom - 20; gy += 64) {
+          ctx.fillStyle = '#14111a';
+          ctx.fillRect(pl.x - 2, gy, pl.w + 4, 8);
+          ctx.fillStyle = '#4e3e63';
+          ctx.fillRect(pl.x - 1, gy + 1, pl.w + 2, 2);
+          ctx.save();
+          ctx.translate(pl.x + pl.w / 2, gy + 36);
+          ctx.rotate(Math.PI / 4);
+          ctx.fillStyle = `rgba(240, 196, 255, ${0.82 * pulse})`;
+          ctx.fillRect(-5, -5, 10, 10);
+          ctx.fillStyle = '#fff5ff';
+          ctx.fillRect(-2, -2, 4, 4);
+          ctx.restore();
+        }
         continue;
       }
 
@@ -3983,16 +4052,62 @@ export class GameEngine {
 
     const interiorScale = this.areaId === 'prologue' ? 1.32 : 1;
     if (this.mode === 'cutscene' && this.cutscene) {
-      // Soft theatrical stage spotlight under live cutscene actors
+      // Soft theatrical stage spotlight + gently swaying volumetric light shafts
       const spotX = this.cutsceneAnchorX + this.cutsceneCamOffsetX * 0.5;
       const spotY = this.cutsceneAnchorY - 36;
-      const sg = ctx.createRadialGradient(spotX, spotY, 16, spotX, spotY, 260);
-      sg.addColorStop(0, 'rgba(246, 228, 188, 0.2)');
+      const sg = ctx.createRadialGradient(spotX, spotY, 16, spotX, spotY, 280);
+      sg.addColorStop(0, 'rgba(246, 228, 188, 0.24)');
+      sg.addColorStop(0.55, 'rgba(186, 206, 236, 0.08)');
       sg.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = sg;
       ctx.beginPath();
-      ctx.arc(spotX, spotY, 260, 0, Math.PI * 2);
+      ctx.arc(spotX, spotY, 280, 0, Math.PI * 2);
       ctx.fill();
+
+      // Volumetric swaying light rays descending gently behind the actors
+      ctx.save();
+      for (let r = 0; r < 3; r++) {
+        const sway = Math.sin(this.time * (0.42 + r * 0.14) + r * 2.1) * 28;
+        const bx = spotX - 110 + r * 110 + sway;
+        const bw = 46 + r * 12;
+        const rg = ctx.createLinearGradient(bx, spotY - 260, bx, this.cutsceneAnchorY + 8);
+        const rayAlpha = 0.065 + Math.sin(this.time * 0.9 + r) * 0.02;
+        rg.addColorStop(0, `rgba(242, 232, 208, 0)`);
+        rg.addColorStop(0.55, `rgba(242, 232, 208, ${rayAlpha.toFixed(3)})`);
+        rg.addColorStop(1, `rgba(242, 232, 208, 0)`);
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.moveTo(bx - bw * 0.35, spotY - 260);
+        ctx.lineTo(bx + bw * 0.35, spotY - 260);
+        ctx.lineTo(bx + bw, this.cutsceneAnchorY + 8);
+        ctx.lineTo(bx - bw * 0.65, this.cutsceneAnchorY + 8);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Ambient ground ripples (rain) or drifting golden mist wisps across the stage floor
+      const currentBeat = this.cutscene.beats[this.cutscene.beatIndex];
+      if (currentBeat?.effect === 'rain') {
+        for (let i = 0; i < 10; i++) {
+          const cycle = (this.time * 1.45 + i * 0.37) % 1;
+          const rx = spotX - 210 + ((i * 53) % 420);
+          const ry = this.cutsceneAnchorY - 2 + ((i * 7) % 6);
+          ctx.strokeStyle = `rgba(196, 220, 246, ${(1 - cycle) * 0.38})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.ellipse(rx, ry, 2 + cycle * 11, 1 + cycle * 3, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else {
+        for (let i = 0; i < 14; i++) {
+          const drift = (this.time * (14 + (i % 4) * 5) + i * 41) % 440;
+          const mx = spotX - 220 + drift;
+          const my = this.cutsceneAnchorY - 12 - ((i * 23 + Math.sin(this.time * 1.3 + i) * 18) % 165);
+          const ma = Math.sin((drift / 440) * Math.PI) * 0.42;
+          ctx.fillStyle = currentBeat?.effect === 'dawn' ? `rgba(255, 228, 174, ${ma})` : `rgba(218, 226, 242, ${ma})`;
+          ctx.fillRect(Math.round(mx), Math.round(my), i % 3 === 0 ? 3 : 2, i % 3 === 0 ? 3 : 2);
+        }
+      }
+      ctx.restore();
 
       // Render real animated character sprites directly inside the live game world!
       for (const actor of this.cutsceneActors) {
@@ -4128,19 +4243,24 @@ export class GameEngine {
       ctx.drawImage(img, (vw - drawW) / 2 + drift, (vh - drawH) / 2, drawW, drawH);
     }
 
-    // Soft left calm scrim so bespoke title lockup & menu stay ultra legible (cached per width)
-    if (!this.cachedTitleScrimGrad || this.cachedTitleScrimW !== vw) {
-      const scrim = ctx.createLinearGradient(0, 0, vw * 0.72, 0);
-      scrim.addColorStop(0, 'rgba(6, 7, 10, 0.82)');
-      scrim.addColorStop(0.55, 'rgba(6, 7, 10, 0.42)');
-      scrim.addColorStop(1, 'rgba(6, 7, 10, 0.08)');
-      this.cachedTitleScrimGrad = scrim;
-      this.cachedTitleScrimW = vw;
+    // Soft calm scrim so title lockup & menu stay ultra legible (balanced for centered Arabic, left-weighted for English)
+    if (this.settings.language === 'ar') {
+      ctx.fillStyle = 'rgba(6, 7, 10, 0.22)';
+      ctx.fillRect(0, 0, vw, vh);
+    } else {
+      if (!this.cachedTitleScrimGrad || this.cachedTitleScrimW !== vw) {
+        const scrim = ctx.createLinearGradient(0, 0, vw * 0.72, 0);
+        scrim.addColorStop(0, 'rgba(6, 7, 10, 0.82)');
+        scrim.addColorStop(0.55, 'rgba(6, 7, 10, 0.42)');
+        scrim.addColorStop(1, 'rgba(6, 7, 10, 0.08)');
+        this.cachedTitleScrimGrad = scrim;
+        this.cachedTitleScrimW = vw;
+      }
+      ctx.fillStyle = this.cachedTitleScrimGrad;
+      ctx.fillRect(0, 0, vw, vh);
     }
-    ctx.fillStyle = this.cachedTitleScrimGrad;
-    ctx.fillRect(0, 0, vw, vh);
 
-    // Subtle ground ledge + idling hero silhouette on right side facing ruins
+    // Subtle ground ledge + original classic idling hero silhouette on right side facing ruins
     ctx.fillStyle = '#0d0e12';
     ctx.fillRect(0, vh - 86, vw, 90);
     ctx.fillStyle = '#262a33';
@@ -4157,7 +4277,21 @@ export class GameEngine {
     ctx.arc(hx + 16, hy + 28, 175 + flick, 0, Math.PI * 2);
     ctx.fill();
 
-    drawHero(ctx, hx, hy, 24, 44, 1, { name: 'idle', frame: 0, timer: this.time }, this.time, false, 1.35, 1.35);
+    drawHero(
+      ctx,
+      hx,
+      hy,
+      24,
+      44,
+      1,
+      { name: 'idle', frame: 0, timer: this.time },
+      this.time,
+      false,
+      1.35,
+      1.35,
+      'ashen_blade',
+      true
+    );
 
     this.renderFogLayer(ctx, vw, 0.12, 0.22);
     this.renderWeather(ctx, vw);

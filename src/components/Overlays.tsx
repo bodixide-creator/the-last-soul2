@@ -115,7 +115,7 @@ export const TitleMenu: React.FC<{
         className="pointer-events-none fixed inset-0"
         style={{
           background: isRtl
-            ? 'linear-gradient(270deg, rgba(6,8,12,0.92) 0%, rgba(6,8,12,0.74) 30%, rgba(6,8,12,0.28) 58%, rgba(6,8,12,0.03) 100%)'
+            ? 'radial-gradient(ellipse 68% 72% at 50% 48%, rgba(6,8,12,0.82) 0%, rgba(6,8,12,0.52) 52%, rgba(6,8,12,0.18) 100%)'
             : 'linear-gradient(90deg, rgba(6,8,12,0.84) 0%, rgba(6,8,12,0.52) 34%, rgba(6,8,12,0.14) 64%, rgba(6,8,12,0.03) 100%)',
         }}
       />
@@ -175,12 +175,18 @@ export const TitleMenu: React.FC<{
         )}
       </div>
 
-      {/* Asymmetric monumental lockup + console-navigable menu */}
+      {/* Monumental lockup + console-navigable menu (centered for Arabic, asymmetric left for English) */}
       <div
         data-menu-scope="true"
-        className="relative z-10 max-w-lg pointer-events-auto flex flex-col items-start gap-6 lg:gap-9 animate-subtle-in"
+        className={`relative z-10 max-w-lg pointer-events-auto flex flex-col gap-6 lg:gap-9 animate-subtle-in ${
+          isRtl ? 'self-center items-center text-center' : 'items-start'
+        }`}
       >
-        <div className="flex flex-col items-start gap-2.5 lg:gap-3.5">
+        <div
+          className={`flex flex-col gap-2.5 lg:gap-3.5 ${
+            isRtl ? 'items-center text-center' : 'items-start'
+          }`}
+        >
           {/* Ornamental lantern crest + twin hairline */}
           <svg
             viewBox="0 0 220 20"
@@ -194,23 +200,23 @@ export const TitleMenu: React.FC<{
           </svg>
 
           {isRtl ? (
-            /* Sculptural Arabic centerpiece lockup (never awkwardly stacked under a huge English wordmark) */
-            <div className="flex flex-col items-start gap-1.5">
+            /* Sculptural centered Arabic centerpiece lockup */
+            <div className="flex flex-col items-center text-center gap-4 lg:gap-5">
               <h1
-                className="font-display-auto text-5xl sm:text-6xl lg:text-[74px] font-bold leading-[1.18] tracking-normal text-[#f4ecdc] py-0.5"
+                className="font-display-auto text-5xl sm:text-6xl lg:text-[76px] font-bold leading-[1.28] tracking-normal text-[#f4ecdc] whitespace-nowrap"
                 style={{
                   textShadow:
-                    '0 1px 0 rgba(255,248,232,0.18), 0 6px 22px rgba(0,0,0,0.72), 0 2px 6px rgba(0,0,0,0.55)',
+                    '0 1px 0 rgba(255,248,232,0.18), 0 6px 24px rgba(0,0,0,0.78), 0 2px 6px rgba(0,0,0,0.58)',
                 }}
               >
                 الروح الأخيرة
               </h1>
               <span
                 dir="ltr"
-                className="text-[11px] lg:text-xs tracking-[0.42em] text-[#d5c39f] font-normal pl-0.5"
+                className="text-[11px] lg:text-xs tracking-[0.44em] text-[#d5c39f] font-normal mt-0.5"
                 style={{
                   fontFamily: 'Cinzel, Georgia, serif',
-                  textShadow: '0 2px 10px rgba(0,0,0,0.82)',
+                  textShadow: '0 2px 10px rgba(0,0,0,0.85)',
                 }}
               >
                 THE LAST SOUL
@@ -248,16 +254,26 @@ export const TitleMenu: React.FC<{
             </div>
           )}
 
-          <div className="flex items-center gap-3 w-full max-w-[360px] pt-0.5">
+          <div
+            className={`flex items-center gap-3 w-full max-w-[380px] pt-0.5 ${
+              isRtl ? 'justify-center' : ''
+            }`}
+          >
             <span className="h-[1px] w-8 bg-[#c9b99b]/60 shrink-0" aria-hidden="true" />
             <p className="text-xs lg:text-sm text-[#c1bbb0] tracking-[0.03em] leading-relaxed">
               {ui.subtitle}
             </p>
+            {isRtl && <span className="h-[1px] w-8 bg-[#c9b99b]/60 shrink-0" aria-hidden="true" />}
           </div>
         </div>
 
         {/* Navigation column with lantern diamond indicator & keyboard/gamepad focus */}
-        <nav className="flex flex-col items-start gap-1 w-full max-w-[290px]" aria-label="Main Menu">
+        <nav
+          className={`flex flex-col gap-1 w-full max-w-[290px] ${
+            isRtl ? 'items-center' : 'items-start'
+          }`}
+          aria-label="Main Menu"
+        >
           {menuItems.map((item) => (
             <button
               key={item.label}
@@ -265,7 +281,9 @@ export const TitleMenu: React.FC<{
               data-start={item.start ? 'true' : undefined}
               disabled={item.disabled}
               onClick={item.onClick}
-              className="title-menu-btn w-full min-h-[44px] px-4 py-2 text-start text-sm lg:text-[15px] tracking-[0.12em] text-[#cfc9be] disabled:text-[#5d5b56] disabled:cursor-not-allowed cursor-pointer flex items-center gap-3 whitespace-nowrap"
+              className={`title-menu-btn w-full min-h-[44px] px-4 py-2 text-sm lg:text-[15px] tracking-[0.12em] text-[#cfc9be] disabled:text-[#5d5b56] disabled:cursor-not-allowed cursor-pointer flex items-center gap-3 whitespace-nowrap ${
+                isRtl ? 'justify-center text-center' : 'text-start'
+              }`}
             >
               <span
                 aria-hidden="true"
@@ -278,7 +296,11 @@ export const TitleMenu: React.FC<{
 
         {/* Quiet unboxed latest save summary when a save exists */}
         {latestSave && (
-          <div className="text-[11px] lg:text-xs text-[#9c968b] flex items-center gap-2 tracking-[0.05em]">
+          <div
+            className={`text-[11px] lg:text-xs text-[#9c968b] flex items-center gap-2 tracking-[0.05em] ${
+              isRtl ? 'justify-center' : ''
+            }`}
+          >
             <span>{ui.areas[latestSave.areaId].name}</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums text-[#d6c5a3]">{latestSave.progressPercent}%</span>
@@ -429,9 +451,10 @@ export const SaveSlotsModal: React.FC<{
 export const SettingsModal: React.FC<{
   settings: GameSettings;
   onChange: (next: GameSettings) => void;
+  onOpenTouchEditor?: () => void;
   onClose: () => void;
   onReturnToMenu?: () => void;
-}> = ({ settings, onChange, onClose, onReturnToMenu }) => {
+}> = ({ settings, onChange, onOpenTouchEditor, onClose, onReturnToMenu }) => {
   const ui = UI_STRINGS[settings.language];
   const [rebinding, setRebinding] = useState<keyof KeyBindings | null>(null);
   const [rebindingPad, setRebindingPad] = useState<keyof GamepadBindings | null>(null);
@@ -680,6 +703,26 @@ export const SettingsModal: React.FC<{
           </div>
         </div>
 
+        {/* Mobile Touch Controls Customization */}
+        {onOpenTouchEditor && (
+          <div className="pt-3 border-t border-[#d6cfc2]/10" data-testid="mobile-customize-section">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div>
+                <div className="text-xs tracking-[0.14em] text-[#a39e94]">{ui.touchEditorTitle}</div>
+                <p className="text-[11px] text-[#858178] mt-0.5">{ui.touchSavedAuto}</p>
+              </div>
+              <button
+                type="button"
+                data-testid="open-touch-editor-btn"
+                onClick={onOpenTouchEditor}
+                className="px-3.5 py-1.5 text-xs font-medium border border-[#e0cfa8]/45 bg-[#231f17] text-[#f3e4c3] hover:bg-[#312b1f] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {ui.customizeTouchBtn}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Keybindings */}
         <div className="pt-3 border-t border-[#d6cfc2]/10">
           <div className="flex items-center justify-between mb-3">
@@ -807,10 +850,23 @@ export const CreditsModal: React.FC<{
   return (
     <ModalShell title={ui.credits} lang={lang} maxWidth="max-w-md">
       <div className="space-y-4 mb-6 text-center py-2">
-        <div className="font-display-auto text-lg tracking-[0.2em] text-[#eae5da]">
+        <div className="font-display-auto text-lg tracking-[0.22em] text-[#eae5da]" dir="ltr">
           THE LAST SOUL
         </div>
-        <div className="space-y-2.5 text-sm text-[#b8b2a8]">
+        <div className="pt-2 pb-3 border-y border-[#d6cfc2]/14 space-y-1.5">
+          <div className="text-[11px] tracking-[0.12em] text-[#a39e94]">
+            {ui.creditsCreatedBy}
+          </div>
+          <div
+            data-testid="credits-creator-name"
+            className="text-xl font-semibold tracking-[0.06em] text-[#f4e4c1]"
+            dir="ltr"
+          >
+            Abdulrahman Rady
+          </div>
+          <div className="text-[11px] text-[#8d8a84]">{ui.creditsCreatorNote}</div>
+        </div>
+        <div className="space-y-2 text-xs text-[#b8b2a8]">
           {roles.map((r) => (
             <div key={r}>{r}</div>
           ))}

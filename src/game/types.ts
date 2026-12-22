@@ -123,6 +123,17 @@ export interface GamepadBindings {
   pause: number;
 }
 
+export type TouchControlId = 'joystick' | 'jump' | 'attack' | 'heavy' | 'interact' | 'mend';
+
+export interface TouchControlSlot {
+  x: number; // viewport % (0..100)
+  y: number; // viewport % (0..100)
+  scale: number; // 0.6..1.6
+  opacity: number; // 0.2..1.0
+}
+
+export type TouchLayout = Record<TouchControlId, TouchControlSlot>;
+
 export interface GameSettings {
   masterVolume: number; // 0..1
   musicVolume: number; // 0..1
@@ -140,6 +151,7 @@ export interface GameSettings {
   gamepadBindings: GamepadBindings;
   muted: boolean;
   showTouchControls?: 'auto' | 'on' | 'off';
+  touchLayout?: TouchLayout;
 }
 
 export interface Rect {

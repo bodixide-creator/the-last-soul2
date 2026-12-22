@@ -1,3 +1,4 @@
+import { cloneDefaultTouchLayout, mergeTouchLayout } from './touchLayout';
 import type { GameSettings, GamepadBindings, KeyBindings, SaveSlotData } from './types';
 
 const SETTINGS_KEY = 'the_last_soul_settings_v1';
@@ -45,6 +46,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   gamepadBindings: { ...DEFAULT_GAMEPAD_BINDINGS },
   muted: false,
   showTouchControls: 'auto',
+  touchLayout: cloneDefaultTouchLayout(),
 };
 
 export function loadSettings(): GameSettings {
@@ -55,6 +57,7 @@ export function loadSettings(): GameSettings {
         ...DEFAULT_SETTINGS,
         bindings: { ...DEFAULT_BINDINGS },
         gamepadBindings: { ...DEFAULT_GAMEPAD_BINDINGS },
+        touchLayout: cloneDefaultTouchLayout(),
       };
     }
     const parsed = JSON.parse(raw) as Partial<GameSettings>;
@@ -69,12 +72,14 @@ export function loadSettings(): GameSettings {
         ...DEFAULT_GAMEPAD_BINDINGS,
         ...(parsed.gamepadBindings ?? {}),
       },
+      touchLayout: mergeTouchLayout(parsed.touchLayout),
     };
   } catch {
     return {
       ...DEFAULT_SETTINGS,
       bindings: { ...DEFAULT_BINDINGS },
       gamepadBindings: { ...DEFAULT_GAMEPAD_BINDINGS },
+      touchLayout: cloneDefaultTouchLayout(),
     };
   }
 }
