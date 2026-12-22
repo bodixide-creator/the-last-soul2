@@ -1,0 +1,543 @@
+export interface ExtractedFrame {
+  canvas: HTMLCanvasElement;
+  flashCanvas?: HTMLCanvasElement;
+  w: number;
+  h: number;
+}
+
+export interface SpriteSheetPack {
+  ready: boolean;
+  /** 8 core frames: 0=idle,1=walkA,2=walkB,3=run,4=jump,5=fall,6=dash,7=attack */
+  hero: ExtractedFrame[];
+  /** 8 extra frames: 0=crouch,1=doubleJumpSlash,2=heavyWindup,3=heavySlam,4=hurt,5=kneelInteract,6=soulPulseLantern,7=death */
+  heroExtra: ExtractedFrame[];
+  /** 4 dedicated smooth walk frames */
+  heroWalk: ExtractedFrame[];
+  /** 4 dedicated dynamic sprint/run frames */
+  heroRun: ExtractedFrame[];
+  /** 4 weapon art illustrations: 0=ashen_blade, 1=mirror_shard, 2=bell_hammer, 3=lantern_scythe */
+  weaponIcons: ExtractedFrame[];
+  /** Cached PNG data URLs for React HUD weapon slots */
+  weaponIconUrls: Partial<Record<'ashen_blade' | 'mirror_shard' | 'bell_hammer' | 'lantern_scythe', string>>;
+  /** Cached transparent PNG bust portrait of the hero facing right (classic retro HUD) */
+  heroPortraitUrl?: string;
+  /** 8 looping animated fire flame frames */
+  fireFrames: ExtractedFrame[];
+  /** 8 enemy attack VFX frames:
+   * 0=ghostClaws, 1=crimsonSlash, 2=ironCleave, 3=crimsonBurst,
+   * 4=toxicSpit, 5=purpleOrb, 6=mirrorShards, 7=earthEmberBlast */
+  enemyVfx: ExtractedFrame[];
+  /** 8 hero weapon slash & hit VFX frames:
+   * 0=steelHorizontal, 1=blueUppercut, 2=goldHeavyArc, 3=mirrorShatterBurst,
+   * 4=bellShockwave, 5=scytheReap, 6=steelCrossSpark, 7=blazingOverheadSlam */
+  slashVfx: ExtractedFrame[];
+  /** 4 frames: 0=motherIdle,1=motherReach,2=loveIdle,3=loveSit */
+  ghosts: ExtractedFrame[];
+  /** Regular enemies (all facing right) */
+  watcher: ExtractedFrame[]; // 4 frames: idle, walk, windup, slash
+  charger: ExtractedFrame[]; // 4+ frames: crouch, trot, windup, charge
+  fleer: ExtractedFrame[]; // 2 frames: idle, dash
+  spitter: ExtractedFrame[]; // 2 frames: idle, cast
+  sentinel: ExtractedFrame[]; // 4 frames: idle, march, windup, cleave
+  /** All 6 bosses (all facing right) */
+  denial: ExtractedFrame[]; // 4 frames: idle, glide, barrier, slash
+  greed: ExtractedFrame[]; // 4 frames: idle, march, raise, slam
+  greedAttacks: ExtractedFrame[]; // 4 new frames: overhead, crushSlam, leapLunge, coinSweep
+  envy: ExtractedFrame[]; // 4 frames: idle, step, cast, whipSlash
+  apathy: ExtractedFrame[]; // 4 frames: idle, lumber, roots, cleave
+  apathyAttacks: ExtractedFrame[]; // 8 new frames (2x4): cleaveWindup, rootSweep, sporeConjure, groundErupt, brace, grab, guard, doubleErupt
+  wrath: ExtractedFrame[]; // 6 frames (2x3)
+  despair: ExtractedFrame[]; // 4 frames: idle, glide, slash, summon
+  /** Cached HTMLImageElement of parchment letter background for canvas pickups */
+  letterBgImage?: HTMLImageElement;
+}
+
+export const LETTER_PARCHMENT_URL = '/src/assets/images/letter_parchment_bg_1797885310348.jpg';
+
+export const SPRITE_SHEET_URLS = {
+  hero: '/src/assets/images/hero_spritesheet_1797883388360.jpg',
+  heroExtra: '/src/assets/images/hero_extra_sheet_1797884285143.jpg',
+  heroWalkRun: '/src/assets/images/hero_walk_run_sheet_1797885305807.jpg',
+  weaponIcons: '/src/assets/images/weapons_icons_sheet_1797885306694.jpg',
+  fireTorch: '/src/assets/images/fire_torch_sheet_1797885309508.jpg',
+  enemyVfx: '/src/assets/images/enemy_attacks_vfx_sheet_1797885309479.jpg',
+  slashVfx: '/src/assets/images/weapon_slashes_vfx_sheet_1797885308483.jpg',
+  ghosts: '/src/assets/images/ghost_companions_sheet_1797883388428.jpg',
+  enemiesOne: '/src/assets/images/enemies_sheet_one_1797884284537.jpg',
+  enemiesTwo: '/src/assets/images/enemies_sheet_two_1797884286755.jpg',
+  denialGreed: '/src/assets/images/bosses_denial_greed_1797884288944.jpg',
+  greedAttacks: '/src/assets/images/boss_greed_attacks_sheet_1797913620031.jpg',
+  envyApathy: '/src/assets/images/bosses_envy_apathy_1797884287064.jpg',
+  apathyAttacks: '/src/assets/images/boss_apathy_attacks_sheet_1797913620765.jpg',
+  wrath: '/src/assets/images/boss_wrath_sheet_1797884287539.jpg',
+  despair: '/src/assets/images/boss_despair_sheet_1797883388690.jpg',
+  letterBg: LETTER_PARCHMENT_URL,
+} as const;
+
+let cachedPack: SpriteSheetPack | null = null;
+let loadingStarted = false;
+const readyListeners = new Set<(pack: SpriteSheetPack) => void>();
+
+export function onSpritePackReady(cb: (pack: SpriteSheetPack) => void): () => void {
+  if (cachedPack?.ready) {
+    cb(cachedPack);
+    return () => {};
+  }
+  readyListeners.add(cb);
+  return () => {
+    readyListeners.delete(cb);
+  };
+}
+
+function buildFlashCanvas(src: HTMLCanvasElement, w: number, h: number): HTMLCanvasElement {
+  const fc = document.createElement('canvas');
+  fc.width = w;
+  fc.height = h;
+  const fctx = fc.getContext('2d');
+  if (fctx) {
+    fctx.drawImage(src, 0, 0);
+    fctx.globalCompositeOperation = 'source-in';
+    fctx.fillStyle = '#f7f4ee';
+    fctx.fillRect(0, 0, w, h);
+    fctx.globalCompositeOperation = 'source-over';
+  }
+  return fc;
+}
+
+/**
+ * Strips pure chroma green pixels and despills green bounce on borders.
+ * Optionally suppresses thin internal black grid-divider lines along exact borders.
+ */
+function prepareChromaCanvas(
+  img: HTMLImageElement,
+  stripGridLines = false
+): HTMLCanvasElement {
+  const srcW = img.naturalWidth;
+  const srcH = img.naturalHeight;
+  const off = document.createElement('canvas');
+  off.width = srcW;
+  off.height = srcH;
+  const octx = off.getContext('2d', { willReadFrequently: true });
+  if (!octx) return off;
+  octx.drawImage(img, 0, 0);
+
+  const imgData = octx.getImageData(0, 0, srcW, srcH);
+  const d = imgData.data;
+
+  // Chroma-key green removal + green edge spill suppression
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i];
+    const g = d[i + 1];
+    const b = d[i + 2];
+
+    const maxRB = Math.max(r, b);
+    const greenExcess = g - maxRB;
+
+    if (g > 105 && greenExcess > 44) {
+      d[i + 3] = 0;
+    } else if (g > 58 && greenExcess > 20) {
+      const alphaFactor = Math.max(0, 1 - (greenExcess - 20) / 26);
+      d[i + 3] = Math.round(d[i + 3] * alphaFactor);
+      d[i + 1] = Math.min(g, maxRB + 5);
+    } else if (greenExcess > 10) {
+      d[i + 1] = Math.round((g + maxRB) * 0.5);
+    }
+  }
+
+  // Optional removal of straight dark divider lines
+  if (stripGridLines) {
+    for (let y = 0; y < srcH; y++) {
+      let darkCount = 0;
+      for (let x = 0; x < srcW; x++) {
+        const idx = (y * srcW + x) * 4;
+        if (d[idx + 3] > 180 && d[idx] < 42 && d[idx + 1] < 42 && d[idx + 2] < 42) {
+          darkCount++;
+        }
+      }
+      if (darkCount > srcW * 0.58) {
+        for (let x = 0; x < srcW; x++) {
+          d[(y * srcW + x) * 4 + 3] = 0;
+        }
+      }
+    }
+    for (let x = 0; x < srcW; x++) {
+      let darkCount = 0;
+      for (let y = 0; y < srcH; y++) {
+        const idx = (y * srcW + x) * 4;
+        if (d[idx + 3] > 180 && d[idx] < 42 && d[idx + 1] < 42 && d[idx + 2] < 42) {
+          darkCount++;
+        }
+      }
+      if (darkCount > srcH * 0.58) {
+        for (let y = 0; y < srcH; y++) {
+          d[(y * srcW + x) * 4 + 3] = 0;
+        }
+      }
+    }
+  }
+
+  octx.putImageData(imgData, 0, 0);
+  return off;
+}
+
+function findBandSplits(
+  data: Uint8ClampedArray,
+  length: number,
+  ortho: number,
+  count: number,
+  horizontal: boolean
+): number[] {
+  const density = new Float32Array(length);
+  for (let i = 0; i < length; i++) {
+    let sum = 0;
+    for (let j = 0; j < ortho; j++) {
+      const idx = horizontal ? (i * ortho + j) * 4 : (j * length + i) * 4;
+      if (data[idx + 3] > 80) sum++;
+    }
+    density[i] = sum;
+  }
+
+  const splits: number[] = [0];
+  const approx = length / count;
+  const radius = Math.floor(approx * 0.28);
+
+  for (let k = 1; k < count; k++) {
+    const center = Math.round(k * approx);
+    const start = Math.max(splits[k - 1] + 20, center - radius);
+    const end = Math.min(length - 20, center + radius);
+
+    let best = center;
+    let minVal = Infinity;
+    for (let p = start; p <= end; p++) {
+      if (density[p] < minVal) {
+        minVal = density[p];
+        best = p;
+      }
+    }
+    if (minVal === 0) {
+      let s = best;
+      let e = best;
+      while (s > start && density[s - 1] === 0) s--;
+      while (e < end && density[e + 1] === 0) e++;
+      best = Math.round((s + e) / 2);
+    }
+    splits.push(best);
+  }
+  splits.push(length);
+  return splits;
+}
+
+function sliceSheetByRows(
+  img: HTMLImageElement,
+  rows: number,
+  cols: number,
+  options?: { stripGridLines?: boolean; makeFlash?: boolean; cellInset?: number; strictGrid?: boolean }
+): ExtractedFrame[][] {
+  const off = prepareChromaCanvas(img, options?.stripGridLines ?? false);
+  const srcW = off.width;
+  const srcH = off.height;
+  const octx = off.getContext('2d', { willReadFrequently: true });
+  if (!octx) return [];
+
+  const fullData = octx.getImageData(0, 0, srcW, srcH);
+  const rowSplits = options?.strictGrid
+    ? Array.from({ length: rows + 1 }, (_, i) => Math.round((i * srcH) / rows))
+    : findBandSplits(fullData.data, srcH, srcW, rows, true);
+  const inset = options?.cellInset ?? 1;
+  const result: ExtractedFrame[][] = [];
+
+  for (let r = 0; r < rows; r++) {
+    const sy = rowSplits[r] + inset;
+    const rowH = Math.max(1, rowSplits[r + 1] - rowSplits[r] - inset * 2);
+    const rowData = octx.getImageData(0, sy, srcW, rowH);
+    const colSplits = options?.strictGrid
+      ? Array.from({ length: cols + 1 }, (_, i) => Math.round((i * srcW) / cols))
+      : findBandSplits(rowData.data, srcW, rowH, cols, false);
+    const rowFrames: ExtractedFrame[] = [];
+
+    for (let c = 0; c < cols; c++) {
+      const sx = colSplits[c] + inset;
+      const cellW = Math.max(1, colSplits[c + 1] - colSplits[c] - inset * 2);
+      const cell = octx.getImageData(sx, sy, cellW, rowH);
+      const cd = cell.data;
+
+      let minX = cellW;
+      let minY = rowH;
+      let maxX = -1;
+      let maxY = -1;
+
+      for (let y = 1; y < rowH - 1; y++) {
+        for (let x = 1; x < cellW - 1; x++) {
+          if (cd[(y * cellW + x) * 4 + 3] > 90) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+
+      if (maxX <= minX || maxY <= minY) {
+        const empty = document.createElement('canvas');
+        empty.width = 1;
+        empty.height = 1;
+        rowFrames.push({ canvas: empty, w: 1, h: 1 });
+        continue;
+      }
+
+      minX = Math.max(0, minX - 2);
+      minY = Math.max(0, minY - 2);
+      maxX = Math.min(cellW - 1, maxX + 2);
+      maxY = Math.min(rowH - 1, maxY + 2);
+
+      const tw = maxX - minX + 1;
+      const th = maxY - minY + 1;
+      const fc = document.createElement('canvas');
+      fc.width = tw;
+      fc.height = th;
+      const fctx = fc.getContext('2d');
+      if (fctx) {
+        fctx.imageSmoothingEnabled = false;
+        fctx.drawImage(off, sx + minX, sy + minY, tw, th, 0, 0, tw, th);
+      }
+      rowFrames.push({
+        canvas: fc,
+        flashCanvas: options?.makeFlash ? buildFlashCanvas(fc, tw, th) : undefined,
+        w: tw,
+        h: th,
+      });
+    }
+    result.push(rowFrames);
+  }
+  return result;
+}
+
+function loadImage(url: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.referrerPolicy = 'no-referrer';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+export function getSpritePack(): SpriteSheetPack {
+  if (!cachedPack) {
+    cachedPack = {
+      ready: false,
+      hero: [],
+      heroExtra: [],
+      heroWalk: [],
+      heroRun: [],
+      weaponIcons: [],
+      weaponIconUrls: {},
+      fireFrames: [],
+      enemyVfx: [],
+      slashVfx: [],
+      ghosts: [],
+      watcher: [],
+      charger: [],
+      fleer: [],
+      spitter: [],
+      sentinel: [],
+      denial: [],
+      greed: [],
+      greedAttacks: [],
+      envy: [],
+      apathy: [],
+      apathyAttacks: [],
+      wrath: [],
+      despair: [],
+    };
+  }
+
+  if (!loadingStarted) {
+    loadingStarted = true;
+    void (async () => {
+      const [
+        heroImg,
+        heroExtraImg,
+        heroWalkRunImg,
+        weaponIconsImg,
+        fireTorchImg,
+        enemyVfxImg,
+        slashVfxImg,
+        ghostsImg,
+        enemiesOneImg,
+        enemiesTwoImg,
+        denialGreedImg,
+        greedAttacksImg,
+        envyApathyImg,
+        apathyAttacksImg,
+        wrathImg,
+        despairImg,
+        letterBgImg,
+      ] = await Promise.all([
+        loadImage(SPRITE_SHEET_URLS.hero),
+        loadImage(SPRITE_SHEET_URLS.heroExtra),
+        loadImage(SPRITE_SHEET_URLS.heroWalkRun),
+        loadImage(SPRITE_SHEET_URLS.weaponIcons),
+        loadImage(SPRITE_SHEET_URLS.fireTorch),
+        loadImage(SPRITE_SHEET_URLS.enemyVfx),
+        loadImage(SPRITE_SHEET_URLS.slashVfx),
+        loadImage(SPRITE_SHEET_URLS.ghosts),
+        loadImage(SPRITE_SHEET_URLS.enemiesOne),
+        loadImage(SPRITE_SHEET_URLS.enemiesTwo),
+        loadImage(SPRITE_SHEET_URLS.denialGreed),
+        loadImage(SPRITE_SHEET_URLS.greedAttacks),
+        loadImage(SPRITE_SHEET_URLS.envyApathy),
+        loadImage(SPRITE_SHEET_URLS.apathyAttacks),
+        loadImage(SPRITE_SHEET_URLS.wrath),
+        loadImage(SPRITE_SHEET_URLS.despair),
+        loadImage(SPRITE_SHEET_URLS.letterBg),
+      ]);
+
+      if (!cachedPack) return;
+
+      if (heroImg) {
+        const rows = sliceSheetByRows(heroImg, 2, 4, { makeFlash: true });
+        cachedPack.hero = rows.flat();
+        // Crop a crisp transparent side-profile bust portrait (top ~56% head & shoulders)
+        const base = cachedPack.hero[0];
+        if (base && base.w > 4 && base.h > 4) {
+          try {
+            const pc = document.createElement('canvas');
+            pc.width = 96;
+            pc.height = 96;
+            const pctx = pc.getContext('2d');
+            if (pctx) {
+              pctx.imageSmoothingEnabled = false;
+              const cropH = Math.round(base.h * 0.54);
+              const cropW = Math.min(base.w, Math.round(cropH * 1.05));
+              const sx = Math.max(0, Math.round((base.w - cropW) * 0.48));
+              const sy = 0;
+              const scale = Math.min(90 / cropW, 90 / cropH);
+              const dw = cropW * scale;
+              const dh = cropH * scale;
+              pctx.drawImage(
+                base.canvas,
+                sx,
+                sy,
+                cropW,
+                cropH,
+                Math.round((96 - dw) / 2),
+                Math.round(96 - dh),
+                Math.round(dw),
+                Math.round(dh)
+              );
+              cachedPack.heroPortraitUrl = pc.toDataURL('image/png');
+            }
+          } catch {
+            // ignore tainted canvas errors
+          }
+        }
+      }
+      if (heroExtraImg) {
+        const rows = sliceSheetByRows(heroExtraImg, 2, 4, {
+          stripGridLines: true,
+          makeFlash: true,
+          cellInset: 5,
+        });
+        cachedPack.heroExtra = rows.flat();
+      }
+      if (heroWalkRunImg) {
+        const rows = sliceSheetByRows(heroWalkRunImg, 2, 4, { makeFlash: true });
+        cachedPack.heroWalk = rows[0] ?? [];
+        cachedPack.heroRun = rows[1] ?? [];
+      }
+      if (weaponIconsImg) {
+        const frames = sliceSheetByRows(weaponIconsImg, 1, 4, { cellInset: 3 }).flat();
+        cachedPack.weaponIcons = frames;
+        const ids: Array<'ashen_blade' | 'mirror_shard' | 'bell_hammer' | 'lantern_scythe'> = [
+          'ashen_blade',
+          'mirror_shard',
+          'bell_hammer',
+          'lantern_scythe',
+        ];
+        ids.forEach((id, i) => {
+          const f = frames[i];
+          if (f && f.w > 4 && cachedPack) {
+            try {
+              cachedPack.weaponIconUrls[id] = f.canvas.toDataURL('image/png');
+            } catch {
+              // ignore tainted canvas errors
+            }
+          }
+        });
+      }
+      if (fireTorchImg) {
+        cachedPack.fireFrames = sliceSheetByRows(fireTorchImg, 2, 4, {
+          stripGridLines: true,
+          strictGrid: true,
+          cellInset: 6,
+        }).flat();
+      }
+      if (enemyVfxImg) {
+        cachedPack.enemyVfx = sliceSheetByRows(enemyVfxImg, 2, 4, { cellInset: 2 }).flat();
+      }
+      if (slashVfxImg) {
+        cachedPack.slashVfx = sliceSheetByRows(slashVfxImg, 2, 4, {
+          stripGridLines: true,
+          strictGrid: true,
+          cellInset: 6,
+        }).flat();
+      }
+      if (ghostsImg) {
+        cachedPack.ghosts = sliceSheetByRows(ghostsImg, 1, 4).flat();
+      }
+      if (enemiesOneImg) {
+        const rows = sliceSheetByRows(enemiesOneImg, 3, 4, { makeFlash: true });
+        cachedPack.watcher = rows[0] ?? [];
+        cachedPack.charger = [...(rows[1] ?? []), ...(rows[2] ?? [])];
+      }
+      if (enemiesTwoImg) {
+        const rows = sliceSheetByRows(enemiesTwoImg, 2, 4, { makeFlash: true });
+        if (rows[0]) {
+          cachedPack.fleer = rows[0].slice(0, 2);
+          cachedPack.spitter = rows[0].slice(2, 4);
+        }
+        cachedPack.sentinel = rows[1] ?? [];
+      }
+      if (denialGreedImg) {
+        const rows = sliceSheetByRows(denialGreedImg, 2, 4, { makeFlash: true });
+        cachedPack.denial = rows[0] ?? [];
+        cachedPack.greed = rows[1] ?? [];
+      }
+      if (greedAttacksImg) {
+        cachedPack.greedAttacks = sliceSheetByRows(greedAttacksImg, 1, 4, {
+          makeFlash: true,
+          cellInset: 3,
+        }).flat();
+      }
+      if (envyApathyImg) {
+        const rows = sliceSheetByRows(envyApathyImg, 2, 4, { makeFlash: true });
+        cachedPack.envy = rows[0] ?? [];
+        cachedPack.apathy = rows[1] ?? [];
+      }
+      if (apathyAttacksImg) {
+        cachedPack.apathyAttacks = sliceSheetByRows(apathyAttacksImg, 2, 4, {
+          makeFlash: true,
+          cellInset: 3,
+        }).flat();
+      }
+      if (wrathImg) {
+        const rows = sliceSheetByRows(wrathImg, 2, 3, { makeFlash: true });
+        cachedPack.wrath = rows.flat();
+      }
+      if (despairImg) {
+        cachedPack.despair = sliceSheetByRows(despairImg, 1, 4, { makeFlash: true }).flat();
+      }
+      if (letterBgImg) {
+        cachedPack.letterBgImage = letterBgImg;
+      }
+
+      cachedPack.ready = true;
+      readyListeners.forEach((cb) => cb(cachedPack!));
+      readyListeners.clear();
+    })();
+  }
+
+  return cachedPack;
+}

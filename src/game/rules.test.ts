@@ -1,0 +1,269 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  BOSS_DAMAGE_TABLE,
+  PLAYER_PHYSICS,
+  PS_GAMEPAD_ACTION_MAP,
+  SOUL_REWARD_CONFIG,
+  applyVariableJumpCut,
+  calculateCampaignProgress,
+  canExecuteJump,
+  canMendWithSouls,
+  clampDt,
+  computeAttackDamage,
+  computeBossPhase,
+  computeLanternBonusDamage,
+  formatPlaytime,
+  getAreaEnemyDamage,
+  getBossDamage,
+  getMaxHorizontalJumpDistance,
+  getMaxJumpHeight,
+  getSoulDropCount,
+  resolveAxisCollisions,
+} from './physics';
+import { CUTSCENES } from './cutscenes';
+import { DIALOGUES, UI_STRINGS } from './localization';
+import { AREAS, ALL_MEMORIES, TOTAL_MEMORIES_COUNT } from './levels';
+import { WEAPONS, WEAPON_ORDER } from './weapons';
+
+test('clampDt caps large frame hiccups and rejects negatives', () => {
+  assert.equal(clampDt(0.016), 0.016);
+  assert.equal(clampDt(0.5), 0.05);
+  assert.equal(clampDt(-1), 0);
+  assert.equal(clampDt(Number.NaN), 0);
+});
+
+test('variable jump cut reduces upward velocity on early release', () => {
+  assert.equal(applyVariableJumpCut(-400, true), -400 * PLAYER_PHYSICS.jumpCutMultiplier);
+  assert.equal(applyVariableJumpCut(-400, false), -400);
+  assert.equal(applyVariableJumpCut(120, true), 120);
+});
+
+test('coyote time and double jump availability behave correctly', () => {
+  assert.equal(canExecuteJump(true, 0, 0), 'ground');
+  assert.equal(canExecuteJump(false, 0.05, 1), 'ground');
+  assert.equal(canExecuteJump(false, 0, 1), 'double');
+  assert.equal(canExecuteJump(false, 0, 0), null);
+});
+
+test('AABB collision stops player on ground and clamps to world bounds', () => {
+  const body = {
+    x: 100,
+    y: 460,
+    w: 24,
+    h: 44,
+    vx: 0,
+    vy: 300,
+    onGround: false,
+    onWall: 0 as -1 | 0 | 1,
+  };
+  resolveAxisCollisions(body, 0.1, [{ x: 0, y: 500, w: 500, h: 40 }], 500, false);
+  assert.equal(body.onGround, true);
+  assert.equal(body.y, 456);
+  assert.equal(body.vy, 0);
+
+  // Left world clamp
+  body.x = 12;
+  body.vx = -200;
+  resolveAxisCollisions(body, 0.1, [], 500, false);
+  assert.equal(body.x, 8);
+  assert.equal(body.onWall, -1);
+});
+
+test('boss phase transitions match 2-phase bosses and 4-phase Despair', () => {
+  assert.equal(computeBossPhase('denial', 100, 100), 1);
+  assert.equal(computeBossPhase('denial', 50, 100), 2);
+  assert.equal(computeBossPhase('despair', 400, 420), 1);
+  assert.equal(computeBossPhase('despair', 280, 420), 2);
+  assert.equal(computeBossPhase('despair', 150, 420), 3);
+  assert.equal(computeBossPhase('despair', 40, 420), 4);
+});
+
+test('attack damage applies dash bonus and boss shield reduction', () => {
+  assert.equal(computeAttackDamage(20, false, false, false), 20);
+  assert.equal(computeAttackDamage(20, false, true, false), 24);
+  assert.ok(computeAttackDamage(20, false, false, true) < computeAttackDamage(38, true, false, true));
+});
+
+test('campaign progress scales cleanly between 0 and 100', () => {
+  assert.equal(calculateCampaignProgress('prologue', [], [], 13), 0);
+  const mid = calculateCampaignProgress('valley', ['denial', 'greed', 'envy'], ['m1', 'm2'], 13);
+  assert.ok(mid > 35 && mid < 70);
+  assert.equal(
+    calculateCampaignProgress(
+      'ending',
+      ['denial', 'greed', 'envy', 'apathy', 'wrath', 'despair'],
+      ALL_MEMORIES.map((m) => m.id),
+      ALL_MEMORIES.length
+    ),
+    100
+  );
+});
+
+test('jump reach comfortably covers standard level gaps', () => {
+  const maxJumpDist = getMaxHorizontalJumpDistance();
+  const maxDoubleH = getMaxJumpHeight(true);
+  assert.ok(maxJumpDist > 140, `Expected max jump distance > 140, got ${maxJumpDist}`);
+  assert.ok(maxDoubleH > 130, `Expected double jump height > 130, got ${maxDoubleH}`);
+});
+
+test('all dialogues and UI strings have non-empty English and Arabic translations', () => {
+  const enKeys = Object.keys(UI_STRINGS.en);
+  const arKeys = Object.keys(UI_STRINGS.ar);
+  assert.deepEqual(enKeys.sort(), arKeys.sort());
+
+  for (const [id, lines] of Object.entries(DIALOGUES)) {
+    assert.ok(lines.length > 0, `Dialogue ${id} should not be empty`);
+    for (const line of lines) {
+      assert.ok(line.en.trim().length > 0, `Missing EN text in ${id}`);
+      assert.ok(line.ar.trim().length > 0, `Missing AR text in ${id}`);
+    }
+  }
+});
+
+test('all campaign areas exist with valid spawns, transitions, and bosses', () => {
+  assert.equal(Object.keys(AREAS).length, 10);
+  assert.equal(AREAS.woods.boss?.id, 'denial');
+  assert.equal(AREAS.city.boss?.id, 'greed');
+  assert.equal(AREAS.city.nextArea, 'station');
+  assert.equal(AREAS.station.nextArea, 'valley');
+  assert.equal(AREAS.valley.boss?.id, 'envy');
+  assert.equal(AREAS.swamp.boss?.id, 'apathy');
+  assert.equal(AREAS.fortress.boss?.id, 'wrath');
+  assert.equal(AREAS.fortress.nextArea, 'rooftop');
+  assert.equal(AREAS.rooftop.nextArea, 'void');
+  assert.equal(AREAS.void.boss?.id, 'despair');
+  assert.ok(ALL_MEMORIES.length >= 24);
+});
+
+test('formatPlaytime renders tabular mm:ss and hh:mm:ss strings', () => {
+  assert.equal(formatPlaytime(0), '00:00');
+  assert.equal(formatPlaytime(75), '01:15');
+  assert.equal(formatPlaytime(3665), '1:01:05');
+});
+
+test('all 4 lore weapons are balanced with bilingual names and unique perks', () => {
+  assert.equal(WEAPON_ORDER.length, 4);
+  for (const id of WEAPON_ORDER) {
+    const w = WEAPONS[id];
+    assert.ok(w, `Missing weapon ${id}`);
+    assert.ok(w.lightDamage > 0 && w.heavyDamage > w.lightDamage);
+    assert.ok(w.reach > 0 && w.heavyReach > w.reach);
+    assert.ok(w.nameEn.trim() && w.nameAr.trim());
+    assert.ok(w.loreEn.trim() && w.loreAr.trim());
+    assert.ok(w.perkEn.trim() && w.perkAr.trim());
+  }
+  assert.equal(WEAPONS.mirror_shard.breaksShieldOnLight, true);
+  assert.ok(WEAPONS.bell_hammer.heavyDamage > WEAPONS.ashen_blade.heavyDamage);
+  assert.ok(WEAPONS.lantern_scythe.lifesteal > 0);
+});
+
+test('every puzzle gate has matching puzzle nodes and valid weapon pickups exist', () => {
+  assert.equal(ALL_MEMORIES.length, 24);
+  assert.equal(TOTAL_MEMORIES_COUNT, 24);
+
+  let totalPickups = 0;
+  for (const [areaId, area] of Object.entries(AREAS)) {
+    const gates = new Set(
+      area.platforms.map((p) => p.puzzleGateId).filter((g): g is string => Boolean(g))
+    );
+    const nodes = area.puzzleNodes ?? [];
+    for (const gateId of gates) {
+      const matching = nodes.filter((n) => n.gateId === gateId);
+      assert.ok(matching.length > 0, `Area ${areaId} gate ${gateId} has no matching puzzle nodes`);
+    }
+    for (const pickup of area.weaponPickups ?? []) {
+      assert.ok(WEAPONS[pickup.weaponId], `Invalid weapon pickup ${pickup.weaponId} in ${areaId}`);
+      totalPickups += 1;
+    }
+  }
+  assert.equal(totalPickups, 3);
+});
+
+test('expanded world bounds encompass boss arenas and dialogues remain grounded and concise', () => {
+  assert.ok(AREAS.woods.width >= 6600);
+  for (const area of Object.values(AREAS)) {
+    if (area.boss) {
+      assert.ok(
+        area.boss.arenaMaxX < area.width,
+        `Boss arena exceeds width in ${area.id}`
+      );
+    }
+  }
+  for (const [id, lines] of Object.entries(DIALOGUES)) {
+    assert.ok(lines.length <= 6, `Dialogue ${id} should stay concise (got ${lines.length} lines)`);
+    for (const line of lines) {
+      assert.ok(line.en.length < 140, `Dialogue ${id} EN line too long`);
+      assert.ok(line.ar.length < 140, `Dialogue ${id} AR line too long`);
+    }
+  }
+});
+
+test('PlayStation controller remapping matches requested X/Square/Triangle/Circle/L1/R1 actions', () => {
+  assert.equal(PS_GAMEPAD_ACTION_MAP[0], 'jump');
+  assert.equal(PS_GAMEPAD_ACTION_MAP[1], 'interact');
+  assert.equal(PS_GAMEPAD_ACTION_MAP[2], 'attack');
+  assert.equal(PS_GAMEPAD_ACTION_MAP[3], 'heavyAttack');
+  assert.equal(PS_GAMEPAD_ACTION_MAP[4], 'bag'); // L1 Bag toggle
+  assert.equal(PS_GAMEPAD_ACTION_MAP[5], 'switchWeapon'); // R1 Switch weapon
+  assert.equal(PS_GAMEPAD_ACTION_MAP[6], 'prevWeapon');
+  assert.equal(PS_GAMEPAD_ACTION_MAP[7], 'nextWeapon');
+  assert.equal(PS_GAMEPAD_ACTION_MAP[9], 'pause');
+});
+
+test('soul rewards scale lantern bonus damage cleanly and gate Mend healing', () => {
+  assert.equal(getSoulDropCount('watcher'), 2);
+  assert.equal(getSoulDropCount('charger'), 3);
+  assert.equal(getSoulDropCount('sentinel'), 4);
+  assert.equal(getSoulDropCount('boss'), 10);
+
+  assert.equal(computeLanternBonusDamage(0), 0);
+  assert.equal(computeLanternBonusDamage(9), 0);
+  assert.equal(computeLanternBonusDamage(10), 2);
+  assert.equal(computeLanternBonusDamage(35), 6);
+  assert.equal(computeLanternBonusDamage(200), SOUL_REWARD_CONFIG.maxLanternBonusDamage);
+
+  assert.equal(canMendWithSouls(100, 100, 30), false);
+  assert.equal(canMendWithSouls(60, 100, 14), false);
+  assert.equal(canMendWithSouls(60, 100, 15), true);
+  assert.equal(canMendWithSouls(0, 100, 50), false);
+});
+
+test('boss and enemy damage scale progressively and Boss 2 / Boss 4 are buffed', () => {
+  assert.ok(PLAYER_PHYSICS.jumpVelocity <= -555, 'Jump velocity should be slightly higher');
+  assert.ok(PLAYER_PHYSICS.doubleJumpVelocity <= -510, 'Double jump should be slightly higher');
+
+  // Strict progressive boss damage scaling across campaign levels 1..6
+  assert.ok(BOSS_DAMAGE_TABLE.greed.melee > BOSS_DAMAGE_TABLE.denial.melee);
+  assert.ok(BOSS_DAMAGE_TABLE.envy.melee > BOSS_DAMAGE_TABLE.greed.melee);
+  assert.ok(BOSS_DAMAGE_TABLE.apathy.melee > BOSS_DAMAGE_TABLE.envy.melee);
+  assert.ok(BOSS_DAMAGE_TABLE.wrath.melee > BOSS_DAMAGE_TABLE.apathy.melee);
+  assert.ok(BOSS_DAMAGE_TABLE.despair.melee > BOSS_DAMAGE_TABLE.wrath.melee);
+
+  // Heavy attacks & higher phases deal more damage
+  assert.ok(getBossDamage('greed', 'heavy', 1) >= 30);
+  assert.ok(getBossDamage('apathy', 'heavy', 1) >= 37);
+  assert.ok(getBossDamage('greed', 'melee', 2) > getBossDamage('greed', 'melee', 1));
+  assert.ok(getBossDamage('apathy', 'projectile', 2) > getBossDamage('apathy', 'projectile', 1));
+
+  // Regular enemy damage rises smoothly with area level
+  assert.ok(getAreaEnemyDamage('watcher', 3) > getAreaEnemyDamage('watcher', 1));
+  assert.ok(getAreaEnemyDamage('sentinel', 6) > getAreaEnemyDamage('sentinel', 2));
+});
+
+test('all story cutscenes have bilingual beats and valid image paths', () => {
+  const ids = Object.keys(CUTSCENES);
+  assert.ok(ids.includes('scene_call'));
+  assert.ok(ids.includes('scene_comparison'));
+  assert.ok(ids.includes('scene_rooftop'));
+  assert.ok(ids.includes('scene_dawn'));
+  for (const id of ids) {
+    const cs = CUTSCENES[id];
+    assert.ok(cs.titleEn.trim() && cs.titleAr.trim(), `Missing title in cutscene ${id}`);
+    assert.ok(cs.beats.length >= 2, `Cutscene ${id} should have multiple beats`);
+    for (const beat of cs.beats) {
+      assert.ok(beat.image.startsWith('/src/assets/images/'), `Bad image path in ${id}`);
+      assert.ok(beat.en.trim() && beat.ar.trim(), `Missing beat text in ${id}`);
+    }
+  }
+});

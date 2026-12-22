@@ -1,0 +1,654 @@
+import React, { useEffect, useState } from 'react';
+import { Trash2 } from 'lucide-react';
+import { ALL_MEMORIES } from '../game/levels';
+import { UI_STRINGS } from '../game/localization';
+import { formatPlaytime } from '../game/physics';
+import {
+  DEFAULT_BINDINGS,
+  DEFAULT_GAMEPAD_BINDINGS,
+  deleteSaveSlot,
+  formatGamepadButton,
+  formatKeyCode,
+  loadAllSaveSlots,
+} from '../game/storage';
+import type {
+  DialogueSpeed,
+  GameSettings,
+  GamepadBindings,
+  KeyBindings,
+  Language,
+  SaveSlotData,
+} from '../game/types';
+import { MemoriesPuzzleBoard } from './MemoriesBoard';
+
+interface OverlayButtonProps {
+  children: React.ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+  primary?: boolean;
+  dataStart?: boolean;
+}
+
+export const OverlayButton: React.FC<OverlayButtonProps> = ({
+  children,
+  onClick,
+  disabled,
+  primary,
+  dataStart,
+}) => (
+  <button
+    type="button"
+    data-start={dataStart ? 'true' : undefined}
+    disabled={disabled}
+    onClick={onClick}
+    className={`px-5 py-2.5 text-sm tracking-[0.08em] transition-colors whitespace-nowrap shrink-0 border cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+      primary
+        ? 'bg-[#dfdace] text-[#0c0e12] border-[#dfdace] hover:bg-[#f0ebe0]'
+        : 'bg-transparent text-[#dcd7cd] border-[#d6cfc2]/22 hover:border-[#d6cfc2]/55 hover:bg-[#1a1d24]/80'
+    }`}
+  >
+    {children}
+  </button>
+);
+
+export const TitleMenu: React.FC<{
+  lang: Language;
+  canContinue: boolean;
+  onContinue: () => void;
+  onNewGame: () => void;
+  onOpenLoad: () => void;
+  onOpenSettings: () => void;
+  onOpenCredits: () => void;
+  onQuit: () => void;
+}> = ({
+  lang,
+  canContinue,
+  onContinue,
+  onNewGame,
+  onOpenLoad,
+  onOpenSettings,
+  onOpenCredits,
+  onQuit,
+}) => {
+  const ui = UI_STRINGS[lang];
+  const isRtl = lang === 'ar';
+
+  return (
+    <div
+      className="fixed inset-0 flex flex-col justify-between p-5 sm:p-8 lg:p-16 pointer-events-none"
+      dir={isRtl ? 'rtl' : 'ltr'}
+    >
+      <div />
+      {/* Asymmetric lockup over calm negative space */}
+      <div className="max-w-md pointer-events-auto flex flex-col items-start gap-4 lg:gap-7 animate-subtle-in">
+        {/* Bespoke inline SVG Title Emblem & Lockup */}
+        <div className="flex flex-col items-start gap-1.5 lg:gap-3">
+          <svg
+            viewBox="0 0 470 74"
+            className="w-[240px] sm:w-[300px] lg:w-[430px] h-auto overflow-visible"
+            role="img"
+            aria-label="THE LAST SOUL"
+          >
+            {/* Subtle lantern diamond crest above baseline */}
+            <line x1="0" y1="66" x2="290" y2="66" stroke="#c9b99b" strokeOpacity="0.45" strokeWidth="1" />
+            <polygon points="304,66 309,61 314,66 309,71" fill="#c9b99b" fillOpacity="0.7" />
+            <text
+              x="0"
+              y="46"
+              fill="#eae5da"
+              fontFamily="Cinzel, Georgia, serif"
+              fontSize="38"
+              letterSpacing="6"
+              fontWeight="600"
+            >
+              THE LAST SOUL
+            </text>
+          </svg>
+          <p className="text-xs lg:text-sm text-[#a6a29a] tracking-wide">{ui.subtitle}</p>
+        </div>
+
+        {/* Clean minimal menu */}
+        <nav className="flex flex-col items-start gap-1 lg:gap-2 w-full max-w-[230px]" aria-label="Main Menu">
+          {[
+            { label: ui.continueGame, onClick: onContinue, disabled: !canContinue, start: canContinue },
+            { label: ui.newGame, onClick: onNewGame, disabled: false, start: !canContinue },
+            { label: ui.loadGame, onClick: onOpenLoad, disabled: false, start: false },
+            { label: ui.settings, onClick: onOpenSettings, disabled: false, start: false },
+            { label: ui.credits, onClick: onOpenCredits, disabled: false, start: false },
+            { label: ui.quit, onClick: onQuit, disabled: false, start: false },
+          ].map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              data-start={item.start ? 'true' : undefined}
+              disabled={item.disabled}
+              onClick={item.onClick}
+              className="group w-full text-start py-1 lg:py-1.5 text-sm lg:text-base tracking-[0.12em] text-[#cfc9be] hover:text-[#f5f0e6] disabled:text-[#5c5b59] disabled:cursor-not-allowed transition-colors cursor-pointer flex items-center gap-3"
+            >
+              <span className="w-3 h-[1px] bg-[#c9b99b]/0 group-hover:bg-[#c9b99b] group-hover:w-5 transition-all" />
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
+      </div>
+
+      {/* Single flat control hint line in safe bottom margin */}
+      <p className="text-[10px] lg:text-[11px] tracking-[0.08em] text-[#8d8a84] max-w-3xl">
+        {ui.controlHint}
+      </p>
+    </div>
+  );
+};
+
+export const ModalShell: React.FC<{
+  title: string;
+  lang: Language;
+  children: React.ReactNode;
+  maxWidth?: string;
+}> = ({ title, lang, children, maxWidth = 'max-w-lg' }) => (
+  <div
+    className="fixed inset-0 z-40 flex items-center justify-center p-2.5 lg:p-4"
+    style={{ backgroundColor: 'rgba(5, 6, 9, 0.78)' }}
+    dir={lang === 'ar' ? 'rtl' : 'ltr'}
+  >
+    <div
+      className={`w-full ${maxWidth} border border-[#d6cfc2]/22 p-4 lg:p-6 max-h-[92vh] overflow-y-auto animate-subtle-in`}
+      style={{ backgroundColor: '#0e1015' }}
+    >
+      <h2 className="font-display-auto text-base lg:text-xl tracking-[0.14em] text-[#ebe6dc] mb-3.5 lg:mb-5 pb-2 lg:pb-3 border-b border-[#d6cfc2]/12">
+        {title}
+      </h2>
+      {children}
+    </div>
+  </div>
+);
+
+export const SaveSlotsModal: React.FC<{
+  lang: Language;
+  mode: 'load' | 'save';
+  onClose: () => void;
+  onLoadSlot: (slot: number) => void;
+  onSaveSlot: (slot: number) => void;
+}> = ({ lang, mode, onClose, onLoadSlot, onSaveSlot }) => {
+  const ui = UI_STRINGS[lang];
+  const [slots, setSlots] = useState<(SaveSlotData | null)[]>(() => loadAllSaveSlots());
+
+  const handleDelete = (slot: number) => {
+    deleteSaveSlot(slot);
+    setSlots(loadAllSaveSlots());
+  };
+
+  return (
+    <ModalShell title={mode === 'save' ? ui.saveGame : ui.loadGame} lang={lang} maxWidth="max-w-2xl">
+      <div className="space-y-3 mb-6">
+        {slots.map((data, idx) => (
+          <div
+            key={idx}
+            className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 p-3 border border-[#d6cfc2]/16"
+            style={{ backgroundColor: '#13161d' }}
+          >
+            {/* Thumbnail */}
+            <div className="w-full sm:w-32 h-20 shrink-0 bg-[#090b0f] border border-[#d6cfc2]/12 overflow-hidden flex items-center justify-center">
+              {data?.thumbnail ? (
+                <img
+                  src={data.thumbnail}
+                  alt={`${ui.slotLabel} ${idx + 1}`}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="text-[11px] text-[#5e5c57]">
+                  {data ? ui.areas[data.areaId].name : '—'}
+                </span>
+              )}
+            </div>
+
+            <div className="flex-1 min-w-0">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-display-auto text-sm text-[#e8e3d8] truncate">
+                  {data ? ui.areas[data.areaId].name : `${ui.slotLabel} ${idx + 1} · ${ui.emptySlot}`}
+                </span>
+                {data && (
+                  <span className="text-xs font-mono tabular-nums text-[#c9b99b]">
+                    {data.progressPercent}%
+                  </span>
+                )}
+              </div>
+              {data && (
+                <div className="text-xs text-[#949088] mt-1 font-mono tabular-nums">
+                  {ui.playtime} {formatPlaytime(data.playtimeSeconds)} · {new Date(data.savedAt).toLocaleDateString()}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {mode === 'save' ? (
+                <OverlayButton
+                  primary
+                  onClick={() => {
+                    onSaveSlot(idx);
+                    setSlots(loadAllSaveSlots());
+                  }}
+                >
+                  {ui.saveGame}
+                </OverlayButton>
+              ) : (
+                <OverlayButton
+                  primary
+                  disabled={!data}
+                  onClick={() => onLoadSlot(idx)}
+                >
+                  {ui.loadGame}
+                </OverlayButton>
+              )}
+              {data && (
+                <button
+                  type="button"
+                  onClick={() => handleDelete(idx)}
+                  aria-label="Delete save"
+                  className="p-2.5 border border-[#d6cfc2]/18 text-[#9e948c] hover:text-[#e07070] hover:border-[#e07070]/50 cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="flex justify-end">
+        <OverlayButton onClick={onClose}>{ui.back}</OverlayButton>
+      </div>
+    </ModalShell>
+  );
+};
+
+export const SettingsModal: React.FC<{
+  settings: GameSettings;
+  onChange: (next: GameSettings) => void;
+  onClose: () => void;
+  onReturnToMenu?: () => void;
+}> = ({ settings, onChange, onClose, onReturnToMenu }) => {
+  const ui = UI_STRINGS[settings.language];
+  const [rebinding, setRebinding] = useState<keyof KeyBindings | null>(null);
+  const [rebindingPad, setRebindingPad] = useState<keyof GamepadBindings | null>(null);
+
+  useEffect(() => {
+    if (!rebinding) return;
+    const handler = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onChange({
+        ...settings,
+        bindings: { ...settings.bindings, [rebinding]: e.code },
+      });
+      setRebinding(null);
+    };
+    window.addEventListener('keydown', handler, true);
+    return () => window.removeEventListener('keydown', handler, true);
+  }, [rebinding, settings, onChange]);
+
+  // Live PlayStation / Gamepad button capture
+  useEffect(() => {
+    if (!rebindingPad) return;
+    let rafId = 0;
+    const initialPressed = new Set<number>();
+    const gpInit = navigator.getGamepads?.() ?? [];
+    for (const gp of gpInit) {
+      if (!gp) continue;
+      gp.buttons.forEach((b, i) => {
+        if (b.pressed || b.value > 0.5) initialPressed.add(i);
+      });
+    }
+
+    const poll = () => {
+      const pads = navigator.getGamepads?.() ?? [];
+      for (const gp of pads) {
+        if (!gp) continue;
+        for (let i = 0; i < gp.buttons.length; i++) {
+          const btn = gp.buttons[i];
+          const isDown = Boolean(btn?.pressed || (btn?.value ?? 0) > 0.55);
+          if (isDown && !initialPressed.has(i)) {
+            onChange({
+              ...settings,
+              gamepadBindings: {
+                ...(settings.gamepadBindings ?? DEFAULT_GAMEPAD_BINDINGS),
+                [rebindingPad]: i,
+              },
+            });
+            setRebindingPad(null);
+            return;
+          }
+          if (!isDown) initialPressed.delete(i);
+        }
+      }
+      rafId = requestAnimationFrame(poll);
+    };
+    rafId = requestAnimationFrame(poll);
+    return () => cancelAnimationFrame(rafId);
+  }, [rebindingPad, settings, onChange]);
+
+  const setVol = (key: 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'ambientVolume' | 'dialogueVolume', value: number) => {
+    onChange({ ...settings, [key]: value });
+  };
+
+  const toggleFullscreen = () => {
+    const next = !settings.fullscreen;
+    if (next) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+    onChange({ ...settings, fullscreen: next });
+  };
+
+  const bindingRows: { key: keyof KeyBindings; label: string }[] = [
+    { key: 'left', label: ui.moveLeft },
+    { key: 'right', label: ui.moveRight },
+    { key: 'jump', label: ui.jump },
+    { key: 'dash', label: ui.dash },
+    { key: 'attack', label: ui.attack },
+    { key: 'heavyAttack', label: ui.heavyAttack },
+    { key: 'soulPulse', label: ui.soulPulse },
+    { key: 'interact', label: ui.interact },
+    { key: 'bag', label: ui.bagLabel },
+    { key: 'pause', label: ui.pauseKey },
+  ];
+
+  const gamepadRows: { key: keyof GamepadBindings; label: string }[] = [
+    { key: 'jump', label: ui.jump },
+    { key: 'interact', label: ui.interact },
+    { key: 'attack', label: ui.attack },
+    { key: 'heavyAttack', label: ui.heavyAttack },
+    { key: 'bag', label: ui.bagLabel },
+    { key: 'switchWeapon', label: ui.switchWeaponLabel },
+    { key: 'prevWeapon', label: ui.prevWeaponLabel },
+    { key: 'nextWeapon', label: ui.nextWeaponLabel },
+    { key: 'pause', label: ui.pauseKey },
+  ];
+
+  const activeGamepadBindings = settings.gamepadBindings ?? DEFAULT_GAMEPAD_BINDINGS;
+
+  return (
+    <ModalShell title={ui.settings} lang={settings.language} maxWidth="max-w-2xl">
+      <div className="space-y-6 mb-6">
+        {/* Language Toggle */}
+        <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#d6cfc2]/10">
+          <span className="text-sm text-[#dcd7cd]">{ui.language}</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onChange({ ...settings, language: 'en' })}
+              className={`px-3.5 py-1.5 text-xs border cursor-pointer ${
+                settings.language === 'en'
+                  ? 'bg-[#dfdace] text-[#0c0e12] border-[#dfdace]'
+                  : 'text-[#bdb7ac] border-[#d6cfc2]/20 hover:border-[#d6cfc2]/45'
+              }`}
+            >
+              {ui.english}
+            </button>
+            <button
+              type="button"
+              onClick={() => onChange({ ...settings, language: 'ar' })}
+              className={`px-3.5 py-1.5 text-xs border cursor-pointer ${
+                settings.language === 'ar'
+                  ? 'bg-[#dfdace] text-[#0c0e12] border-[#dfdace]'
+                  : 'text-[#bdb7ac] border-[#d6cfc2]/20 hover:border-[#d6cfc2]/45'
+              }`}
+            >
+              {ui.arabic}
+            </button>
+          </div>
+        </div>
+
+        {/* Audio Sliders */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4">
+          {([
+            ['masterVolume', ui.masterVolume],
+            ['musicVolume', ui.musicVolume],
+            ['sfxVolume', ui.sfxVolume],
+            ['ambientVolume', ui.ambientVolume],
+            ['dialogueVolume', ui.dialogueVolume],
+          ] as const).map(([key, label]) => (
+            <label key={key} className="flex flex-col gap-1.5 text-xs text-[#b8b2a8]">
+              <div className="flex justify-between">
+                <span>{label}</span>
+                <span className="font-mono tabular-nums text-[#dfdace]">
+                  {Math.round(settings[key] * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={settings[key]}
+                onChange={(e) => setVol(key, parseFloat(e.target.value))}
+                className="soul-slider w-full"
+              />
+            </label>
+          ))}
+        </div>
+
+        {/* Gameplay & Display toggles */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#d6cfc2]/10 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[#cfc9be]">{ui.dialogueSpeed}</span>
+            <select
+              value={settings.dialogueSpeed}
+              onChange={(e) => onChange({ ...settings, dialogueSpeed: e.target.value as DialogueSpeed })}
+              className="bg-[#161920] border border-[#d6cfc2]/22 text-[#e6e1d6] px-2.5 py-1.5 text-xs"
+            >
+              <option value="slow">{ui.speedSlow}</option>
+              <option value="normal">{ui.speedNormal}</option>
+              <option value="fast">{ui.speedFast}</option>
+            </select>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[#cfc9be]">{ui.resolutionScale}</span>
+            <select
+              value={settings.resolutionScale}
+              onChange={(e) =>
+                onChange({
+                  ...settings,
+                  resolutionScale: e.target.value as GameSettings['resolutionScale'],
+                })
+              }
+              className="bg-[#161920] border border-[#d6cfc2]/22 text-[#e6e1d6] px-2.5 py-1.5 text-xs"
+            >
+              <option value="auto">{ui.resAuto}</option>
+              <option value="crisp">{ui.resCrisp}</option>
+              <option value="soft">{ui.resSoft}</option>
+            </select>
+          </div>
+          <button
+            type="button"
+            onClick={() => onChange({ ...settings, screenShake: !settings.screenShake })}
+            className="flex items-center justify-between px-3 py-2 border border-[#d6cfc2]/16 text-[#cfc9be] hover:bg-[#171a22] cursor-pointer"
+          >
+            <span>{ui.screenShake}</span>
+            <span className="text-[#dfdace]">{settings.screenShake ? ui.on : ui.off}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onChange({ ...settings, subtitles: !settings.subtitles })}
+            className="flex items-center justify-between px-3 py-2 border border-[#d6cfc2]/16 text-[#cfc9be] hover:bg-[#171a22] cursor-pointer"
+          >
+            <span>{ui.subtitles}</span>
+            <span className="text-[#dfdace]">{settings.subtitles ? ui.on : ui.off}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onChange({ ...settings, vsync: !settings.vsync })}
+            className="flex items-center justify-between px-3 py-2 border border-[#d6cfc2]/16 text-[#cfc9be] hover:bg-[#171a22] cursor-pointer"
+          >
+            <span>{ui.vsync}</span>
+            <span className="text-[#dfdace]">{settings.vsync ? ui.on : ui.off}</span>
+          </button>
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="flex items-center justify-between px-3 py-2 border border-[#d6cfc2]/16 text-[#cfc9be] hover:bg-[#171a22] cursor-pointer"
+          >
+            <span>{ui.fullscreen}</span>
+            <span className="text-[#dfdace]">{settings.fullscreen ? ui.on : ui.off}</span>
+          </button>
+          <div className="flex items-center justify-between gap-2 px-3 py-1.5 border border-[#d6cfc2]/16 text-[#cfc9be]">
+            <span>{ui.touchControls}</span>
+            <select
+              value={settings.showTouchControls ?? 'auto'}
+              onChange={(e) =>
+                onChange({
+                  ...settings,
+                  showTouchControls: e.target.value as 'auto' | 'on' | 'off',
+                })
+              }
+              className="bg-[#161920] border border-[#d6cfc2]/22 text-[#e6e1d6] px-2 py-0.5 text-xs"
+            >
+              <option value="auto">{ui.touchAuto}</option>
+              <option value="on">{ui.touchOn}</option>
+              <option value="off">{ui.touchOff}</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Keybindings */}
+        <div className="pt-3 border-t border-[#d6cfc2]/10">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs tracking-[0.14em] text-[#a39e94]">{ui.controls}</span>
+            <button
+              type="button"
+              onClick={() => onChange({ ...settings, bindings: { ...DEFAULT_BINDINGS } })}
+              className="text-xs text-[#c9b99b] hover:underline cursor-pointer"
+            >
+              {ui.resetDefaults}
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {bindingRows.map((row) => (
+              <div
+                key={row.key}
+                className="flex items-center justify-between px-3 py-1.5 border border-[#d6cfc2]/12 text-xs"
+              >
+                <span className="text-[#bdb7ac]">{row.label}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRebindingPad(null);
+                    setRebinding(row.key);
+                  }}
+                  className="font-mono px-2 py-0.5 border border-[#d6cfc2]/25 text-[#e6e1d6] hover:bg-[#1f232d] cursor-pointer"
+                >
+                  {rebinding === row.key ? ui.pressAnyKey : formatKeyCode(settings.bindings[row.key])}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* PlayStation / Controller Button Remapping */}
+        <div className="pt-3 border-t border-[#d6cfc2]/10" data-testid="controller-settings-section">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-xs tracking-[0.14em] text-[#a39e94]">{ui.gamepadControls}</span>
+            <button
+              type="button"
+              onClick={() =>
+                onChange({ ...settings, gamepadBindings: { ...DEFAULT_GAMEPAD_BINDINGS } })
+              }
+              className="text-xs text-[#c9b99b] hover:underline cursor-pointer"
+            >
+              {ui.resetControllerDefaults}
+            </button>
+          </div>
+          <p className="text-[10px] text-[#858178] mb-2.5">{ui.noControllerHint}</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {gamepadRows.map((row) => (
+              <div
+                key={row.key}
+                className="flex items-center justify-between px-3 py-1.5 border border-[#d6cfc2]/12 text-xs"
+              >
+                <span className="text-[#bdb7ac]">{row.label}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRebinding(null);
+                    setRebindingPad((prev) => (prev === row.key ? null : row.key));
+                  }}
+                  className={`font-mono px-2.5 py-0.5 border cursor-pointer ${
+                    rebindingPad === row.key
+                      ? 'border-[#f2d694] bg-[#2a2417] text-[#f5e1a8]'
+                      : 'border-[#d6cfc2]/25 text-[#e6e1d6] hover:bg-[#1f232d]'
+                  }`}
+                >
+                  {rebindingPad === row.key
+                    ? ui.pressControllerBtn
+                    : formatGamepadButton(activeGamepadBindings[row.key])}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-3">
+        {onReturnToMenu ? (
+          <OverlayButton onClick={onReturnToMenu}>{ui.returnToMenu}</OverlayButton>
+        ) : (
+          <div />
+        )}
+        <OverlayButton primary onClick={onClose}>
+          {ui.close}
+        </OverlayButton>
+      </div>
+    </ModalShell>
+  );
+};
+
+export const MemoriesModal: React.FC<{
+  lang: Language;
+  collectedIds: string[];
+  onClose: () => void;
+}> = ({ lang, collectedIds, onClose }) => {
+  const ui = UI_STRINGS[lang];
+  const collectedCount = ALL_MEMORIES.filter((m) => collectedIds.includes(m.id)).length;
+
+  return (
+    <ModalShell
+      title={`${ui.memoriesCollectedLabel} · ${collectedCount} / ${ALL_MEMORIES.length}`}
+      lang={lang}
+      maxWidth="max-w-2xl"
+    >
+      <MemoriesPuzzleBoard lang={lang} collectedIds={collectedIds} />
+
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[11px] text-[#8d8a84]">
+          {collectedCount > 0 ? ui.puzzleSelectHint : ''}
+        </span>
+        <OverlayButton onClick={onClose}>{ui.close}</OverlayButton>
+      </div>
+    </ModalShell>
+  );
+};
+
+export const CreditsModal: React.FC<{
+  lang: Language;
+  onClose: () => void;
+}> = ({ lang, onClose }) => {
+  const ui = UI_STRINGS[lang];
+  const roles = [ui.creditsRole1, ui.creditsRole2, ui.creditsRole3, ui.creditsRole4, ui.creditsRole5];
+  return (
+    <ModalShell title={ui.credits} lang={lang} maxWidth="max-w-md">
+      <div className="space-y-4 mb-6 text-center py-2">
+        <div className="font-display-auto text-lg tracking-[0.2em] text-[#eae5da]">
+          THE LAST SOUL
+        </div>
+        <div className="space-y-2.5 text-sm text-[#b8b2a8]">
+          {roles.map((r) => (
+            <div key={r}>{r}</div>
+          ))}
+        </div>
+      </div>
+      <div className="flex justify-center">
+        <OverlayButton onClick={onClose}>{ui.back}</OverlayButton>
+      </div>
+    </ModalShell>
+  );
+};

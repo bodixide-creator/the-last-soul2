@@ -1,0 +1,457 @@
+export type Language = 'en' | 'ar';
+
+export type GameMode =
+  | 'title'
+  | 'intro'
+  | 'playing'
+  | 'paused'
+  | 'dialogue'
+  | 'cutscene'
+  | 'gameover'
+  | 'ending'
+  | 'credits';
+
+export type AreaId =
+  | 'prologue'
+  | 'woods'
+  | 'city'
+  | 'station'
+  | 'valley'
+  | 'swamp'
+  | 'fortress'
+  | 'rooftop'
+  | 'void'
+  | 'ending';
+
+export type BossId = 'denial' | 'greed' | 'envy' | 'apathy' | 'wrath' | 'despair';
+
+export type EnemyKind = 'watcher' | 'fleer' | 'charger' | 'spitter' | 'sentinel';
+
+export type WeaponId = 'ashen_blade' | 'mirror_shard' | 'bell_hammer' | 'lantern_scythe';
+
+export interface WeaponDef {
+  id: WeaponId;
+  nameEn: string;
+  nameAr: string;
+  loreEn: string;
+  loreAr: string;
+  perkEn: string;
+  perkAr: string;
+  lightDamage: number;
+  heavyDamage: number;
+  reach: number;
+  heavyReach: number;
+  lightDuration: number;
+  heavyDuration: number;
+  soulGain: number;
+  lifesteal: number;
+  breaksShieldOnLight: boolean;
+  knockbackMult: number;
+  slashColor: string;
+  heavyColor: string;
+  accentColor: string;
+}
+
+export type PuzzleNodeKind = 'brazier' | 'lever' | 'rune' | 'totem' | 'mirror_pillar';
+
+export interface PuzzleNodeDef {
+  id: string;
+  kind: PuzzleNodeKind;
+  x: number;
+  y: number;
+  gateId: string;
+  hintEn: string;
+  hintAr: string;
+  /** If true, attacking this node can also activate it */
+  hitToActivate?: boolean;
+}
+
+export interface WeaponPickupDef {
+  id: string;
+  weaponId: WeaponId;
+  x: number;
+  y: number;
+  dialogueId?: string;
+}
+
+export type SpeakerId =
+  | 'hero'
+  | 'mother'
+  | 'love'
+  | 'denial'
+  | 'greed'
+  | 'envy'
+  | 'apathy'
+  | 'wrath'
+  | 'despair'
+  | 'narrator';
+
+export type DialogueMood = 'neutral' | 'sad' | 'gentle' | 'angry' | 'whisper' | 'smile';
+
+export interface DialogueLine {
+  speaker: SpeakerId;
+  mood?: DialogueMood;
+  en: string;
+  ar: string;
+  pauseAfter?: number;
+}
+
+export type DialogueSpeed = 'slow' | 'normal' | 'fast';
+
+export interface KeyBindings {
+  left: string;
+  right: string;
+  jump: string;
+  dash: string;
+  attack: string;
+  heavyAttack: string;
+  interact: string;
+  soulPulse: string;
+  bag: string;
+  pause: string;
+}
+
+export interface GamepadBindings {
+  jump: number;
+  interact: number;
+  attack: number;
+  heavyAttack: number;
+  bag: number;
+  switchWeapon: number;
+  prevWeapon: number;
+  nextWeapon: number;
+  pause: number;
+}
+
+export interface GameSettings {
+  masterVolume: number; // 0..1
+  musicVolume: number; // 0..1
+  sfxVolume: number; // 0..1
+  ambientVolume: number; // 0..1
+  dialogueVolume: number; // 0..1
+  language: Language;
+  fullscreen: boolean;
+  resolutionScale: 'auto' | 'crisp' | 'soft';
+  vsync: boolean;
+  screenShake: boolean;
+  subtitles: boolean;
+  dialogueSpeed: DialogueSpeed;
+  bindings: KeyBindings;
+  gamepadBindings: GamepadBindings;
+  muted: boolean;
+  showTouchControls?: 'auto' | 'on' | 'off';
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface PlatformDef extends Rect {
+  kind: 'ground' | 'stone' | 'wood' | 'bridge' | 'ruin' | 'void' | 'wall' | 'gate';
+  oneWay?: boolean;
+  crumble?: boolean;
+  bossGate?: boolean; // closed during boss fight
+  puzzleGateId?: string; // sealed until matching puzzle nodes are activated
+  lockedUntilBossDead?: boolean;
+}
+
+export type PropKind =
+  | 'bed'
+  | 'clock'
+  | 'photos'
+  | 'window'
+  | 'portrait'
+  | 'nightstand'
+  | 'rug'
+  | 'bookshelf'
+  | 'door'
+  | 'ruinArch'
+  | 'tree'
+  | 'lantern'
+  | 'cart'
+  | 'statue'
+  | 'chain'
+  | 'mirror'
+  | 'reeds'
+  | 'pillar'
+  | 'torch'
+  | 'shrine'
+  | 'cage'
+  | 'well'
+  | 'grave'
+  | 'banner'
+  | 'exitDoor'
+  | 'whiteDoor'
+  | 'hangingDoor';
+
+export interface PropDef {
+  id: string;
+  kind: PropKind;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  layer?: 'back' | 'front';
+  interactKey?: string; // dialogue/inspect key
+  dialogueId?: string;
+  flip?: boolean;
+  locked?: boolean;
+  opensToArea?: AreaId;
+  hiddenVisual?: boolean;
+}
+
+export interface MemoryDef {
+  id: string;
+  areaId: AreaId;
+  x: number;
+  y: number;
+  kind: 'photo' | 'letter' | 'object' | 'echo';
+  titleEn: string;
+  titleAr: string;
+  textEn: string;
+  textAr: string;
+}
+
+export interface CheckpointDef {
+  id: string;
+  x: number;
+  y: number;
+}
+
+export interface EnemySpawn {
+  id: string;
+  kind: EnemyKind;
+  x: number;
+  y: number;
+  patrolMinX: number;
+  patrolMaxX: number;
+}
+
+export interface GhostEventDef {
+  id: string;
+  character: 'mother' | 'love';
+  x: number;
+  y: number;
+  triggerX: number;
+  dialogueId: string;
+  optional?: boolean;
+  disappearAfter?: boolean;
+  pose?: 'idle' | 'sit' | 'reach';
+}
+
+export interface CutsceneTriggerDef {
+  id: string;
+  cutsceneId: string;
+  triggerX: number;
+}
+
+export interface CutsceneBeat {
+  image: string;
+  effect: 'rain' | 'embers' | 'dust' | 'dawn' | 'none';
+  mood: 'melancholy' | 'hope' | 'dawn' | 'tension';
+  zoomFrom: number;
+  zoomTo: number;
+  panXFrom?: number;
+  panXTo?: number;
+  speaker: SpeakerId;
+  en: string;
+  ar: string;
+  soundCue?: 'phone' | 'train' | 'dawn' | 'ghost' | 'none';
+}
+
+export interface CutsceneDef {
+  id: string;
+  titleEn: string;
+  titleAr: string;
+  beats: CutsceneBeat[];
+}
+
+export interface ActiveCutsceneState {
+  cutsceneId: string;
+  titleEn: string;
+  titleAr: string;
+  beats: CutsceneBeat[];
+  beatIndex: number;
+  charIndex: number;
+  complete: boolean;
+  fullText: string;
+  visibleText: string;
+}
+
+export interface BossDef {
+  id: BossId;
+  spawnX: number;
+  spawnY: number;
+  arenaMinX: number;
+  arenaMaxX: number;
+  triggerX: number;
+  maxHp: number;
+  preDialogueId: string;
+  midDialogueId?: string;
+  postDialogueId: string;
+}
+
+export interface AreaDef {
+  id: AreaId;
+  index: number;
+  width: number;
+  height: number;
+  spawnX: number;
+  spawnY: number;
+  nextArea?: AreaId;
+  palette: {
+    skyTop: string;
+    skyBottom: string;
+    fogColor: string;
+    groundFill: string;
+    groundTop: string;
+    accent: string;
+    ambientTint: string;
+    lightColor: string;
+  };
+  weather: 'none' | 'rain' | 'heavyRain' | 'mist' | 'spores' | 'ash' | 'void';
+  backdropImage?: string;
+  musicTheme: string;
+  platforms: PlatformDef[];
+  props: PropDef[];
+  checkpoints: CheckpointDef[];
+  memories: MemoryDef[];
+  puzzleNodes?: PuzzleNodeDef[];
+  weaponPickups?: WeaponPickupDef[];
+  enemies: EnemySpawn[];
+  ghosts: GhostEventDef[];
+  cutscenes?: CutsceneTriggerDef[];
+  boss?: BossDef;
+  waterLevelY?: number;
+  pitKillY: number;
+  hasExitDoor?: { x: number; y: number; w: number; h: number };
+}
+
+export interface SaveSlotData {
+  slot: number;
+  areaId: AreaId;
+  checkpointX: number;
+  checkpointY: number;
+  hp: number;
+  maxHp: number;
+  soul: number;
+  maxSoul: number;
+  playtimeSeconds: number;
+  progressPercent: number;
+  defeatedBosses: BossId[];
+  collectedMemories: string[];
+  triggeredEvents: string[];
+  unlockedWeapons?: WeaponId[];
+  activeWeaponId?: WeaponId;
+  activatedPuzzleNodes?: string[];
+  soulsCollected?: number;
+  savedAt: string;
+  thumbnail: string; // data URL
+  version: number;
+}
+
+export interface ActiveDialogueState {
+  dialogueId: string;
+  lines: DialogueLine[];
+  lineIndex: number;
+  charIndex: number;
+  complete: boolean;
+  speaker: SpeakerId;
+  mood: DialogueMood;
+  fullText: string;
+  visibleText: string;
+}
+
+export interface HudSnapshot {
+  mode: GameMode;
+  areaId: AreaId;
+  areaIndex: number;
+  hp: number;
+  maxHp: number;
+  ghostHp: number;
+  soul: number;
+  maxSoul: number;
+  objectiveKey: string;
+  areaBannerText: string | null;
+  areaBannerSub: string | null;
+  areaBannerAlpha: number;
+  promptHint: { text: string; key: string } | null;
+  boss: {
+    id: BossId;
+    name: string;
+    hp: number;
+    maxHp: number;
+    ghostHp: number;
+    phase: number;
+    maxPhases: number;
+  } | null;
+  dialogue: ActiveDialogueState | null;
+  cutscene: ActiveCutsceneState | null;
+  memoryPopup: {
+    id: string;
+    title: string;
+    text: string;
+    kind?: 'photo' | 'letter' | 'object' | 'echo';
+  } | null;
+  collectedMemories: string[];
+  defeatedBosses: BossId[];
+  playtimeSeconds: number;
+  progressPercent: number;
+  damageTaken: number;
+  enemiesDefeated: number;
+  introPhase: {
+    active: boolean;
+    textKey: string;
+    opacity: number;
+  } | null;
+  endingPhase: {
+    stage: 'room' | 'walk' | 'white' | 'eye' | 'quote' | 'title';
+    alpha: number;
+    eyeOpen: number;
+    quoteIndex: number;
+  } | null;
+  canContinue: boolean;
+  deathReasonKey: string;
+  toastText: string | null;
+  soulPulseCooldown: number; // 0..1 ready fraction
+  dashCooldown: number; // 0..1 ready fraction
+  unlockedWeapons: WeaponId[];
+  activeWeaponId: WeaponId;
+  activePuzzleStatus: { gateId: string; activated: number; total: number } | null;
+  controllerConnected: boolean;
+  isPlayStationController: boolean;
+  soulsCollected: number;
+  lanternBonusDamage: number;
+  canMend: boolean;
+}
+
+export interface PlayerAnimState {
+  name:
+    | 'idle'
+    | 'walk'
+    | 'run'
+    | 'crouch'
+    | 'jump'
+    | 'fall'
+    | 'land'
+    | 'doubleJump'
+    | 'dash'
+    | 'attackLight'
+    | 'attackLight2'
+    | 'attackLight3'
+    | 'attackDash'
+    | 'attackPlunge'
+    | 'attackHeavy'
+    | 'hurt'
+    | 'knockback'
+    | 'death'
+    | 'getUp'
+    | 'interact'
+    | 'soulPulse'
+    | 'climb';
+  frame: number;
+  timer: number;
+}

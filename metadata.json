@@ -1,0 +1,6 @@
+{
+  "name": "The Last Soul",
+  "description": "A 2D dark fantasy side-scrolling platformer about memory, identity, and confronting the six shadows of the self.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
