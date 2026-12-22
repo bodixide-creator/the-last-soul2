@@ -502,3 +502,147 @@ test('menu gamepad navigation skips disabled items, wraps cleanly, and repeats s
   assert.equal(repeated.trigger, true);
 });
 
+test('every elevated platform across all areas is physically reachable and traps stay clear of patrols and climb arcs', () => {
+  const doubleJumpHeight = getMaxJumpHeight(true);
+
+  const simulateJump = (
+    srcX: number,
+    srcY: number,
+    dir: 1 | -1,
+    solids: Array<{ x: number; y: number; w: number; h: number; oneWay?: boolean }>,
+    worldW: number,
+    target: { x: number; y: number; w: number },
+    useDouble: boolean,
+    dblDelaySec: number
+  ): boolean => {
+    const body = {
+      x: srcX - PLAYER_PHYSICS.width / 2,
+      y: srcY - PLAYER_PHYSICS.height,
+      w: PLAYER_PHYSICS.width,
+      h: PLAYER_PHYSICS.height,
+      vx: dir * PLAYER_PHYSICS.moveSpeed,
+      vy: PLAYER_PHYSICS.jumpVelocity as number,
+      onGround: false,
+      onWall: 0 as -1 | 0 | 1,
+    };
+    let jumped2 = !useDouble;
+    const dt = 1 / 60;
+    for (let t = 0; t < 2.2; t += dt) {
+      if (!jumped2 && t >= dblDelaySec) {
+        body.vy = PLAYER_PHYSICS.doubleJumpVelocity;
+        jumped2 = true;
+      }
+      const g = body.vy > 0 ? PLAYER_PHYSICS.gravity * PLAYER_PHYSICS.fallGravityMult : PLAYER_PHYSICS.gravity;
+      body.vy = Math.min(PLAYER_PHYSICS.maxFallSpeed, body.vy + g * dt);
+      body.vx = dir * PLAYER_PHYSICS.moveSpeed;
+      resolveAxisCollisions(body, dt, solids, worldW, false);
+      if (body.onGround) {
+        const cx = body.x + body.w / 2;
+        return Math.abs(body.y + body.h - target.y) < 3 && cx >= target.x && cx <= target.x + target.w;
+      }
+      if (body.y > 720) return false;
+    }
+    return false;
+  };
+
+  for (const area of Object.values(AREAS)) {
+    const solids = area.platforms.filter((p) => !p.oneWay && !p.bossGate);
+    const oneWays = area.platforms.filter((p) => p.oneWay);
+    if (!solids.length || !oneWays.length) continue;
+
+    const navSolids = [...solids, ...oneWays];
+    const groundY = Math.max(...solids.map((s) => s.y));
+    const traps = (area.obstacles ?? []).filter(
+      (o) => o.kind === 'spikes' || o.kind === 'pendulum' || o.kind === 'crusher'
+    );
+
+    const boundsOf = (o: (typeof traps)[number]) => {
+      if (o.kind === 'pendulum') {
+        const reach = Math.max(70, Math.sin(o.range || 0.72) * (o.h || 254) * 0.55);
+        return { x1: o.x - reach, x2: o.x + reach };
+      }
+      if (o.kind === 'crusher') {
+        return { x1: o.x - 10, x2: o.x + o.w + 10 };
+      }
+      return { x1: o.x, x2: o.x + o.w };
+    };
+
+    for (const t of traps) {
+      const b = boundsOf(t);
+      for (const e of area.enemies) {
+        if (Math.abs(e.y - groundY) < 110) {
+          assert.ok(
+            !(e.patrolMaxX > b.x1 && e.patrolMinX < b.x2),
+            `Enemy ${area.id}/${e.id} patrols into trap ${t.id}`
+          );
+        }
+      }
+      for (const g of area.platforms.filter((pl) => pl.bossGate)) {
+        const gx = g.x + g.w / 2;
+        const dist = gx < b.x1 ? b.x1 - gx : gx > b.x2 ? gx - b.x2 : 0;
+        assert.ok(dist >= 90, `Trap ${area.id}/${t.id} too close to gate at x=${g.x}`);
+      }
+      for (const t2 of traps) {
+        if (t2.id <= t.id) continue;
+        const b2 = boundsOf(t2);
+        const dist = b2.x1 > b.x2 ? b2.x1 - b.x2 : b.x1 > b2.x2 ? b.x1 - b2.x2 : -Math.min(b2.x2 - b.x1, b.x2 - b2.x1);
+        assert.ok(dist >= 100, `Traps ${area.id}/${t.id} and ${t2.id} are too close (${Math.round(dist)}px)`);
+      }
+      for (const a of oneWays) {
+        for (const c of oneWays) {
+          if (c.x <= a.x + a.w) continue;
+          if (c.x - (a.x + a.w) < 600 && Math.abs(a.y - c.y) <= 130) {
+            assert.ok(
+              !(b.x1 < c.x && b.x2 > a.x + a.w),
+              `Trap ${area.id}/${t.id} splits elevated climb between ${a.x} and ${c.x}`
+            );
+          }
+        }
+      }
+    }
+
+    const reachable = new Set(solids);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const dst of oneWays) {
+        if (reachable.has(dst)) continue;
+        for (const src of reachable) {
+          const dy = src.y - dst.y;
+          const dx = dst.x > src.x + src.w ? dst.x - (src.x + src.w) : src.x > dst.x + dst.w ? src.x - (dst.x + dst.w) : 0;
+          if (dx > 340 || dy > doubleJumpHeight || dy < -300) continue;
+          if (dst.x < src.x + src.w && dst.x + dst.w > src.x && dy <= doubleJumpHeight - 12) {
+            reachable.add(dst);
+            changed = true;
+            break;
+          }
+          const dir: 1 | -1 = dst.x >= src.x + src.w ? 1 : -1;
+          const fx = dir === 1 ? src.x + src.w - 14 : src.x + 14;
+          let ok = simulateJump(fx, src.y, dir, navSolids, area.width, dst, false, 0);
+          if (!ok) {
+            for (const delay of [0.22, 0.3, 0.36, 0.42, 0.5]) {
+              if (simulateJump(fx, src.y, dir, navSolids, area.width, dst, true, delay)) {
+                ok = true;
+                break;
+              }
+            }
+          }
+          if (ok) {
+            reachable.add(dst);
+            changed = true;
+            break;
+          }
+        }
+      }
+    }
+
+    for (const dst of oneWays) {
+      assert.ok(
+        reachable.has(dst),
+        `Unreachable elevated platform in ${area.id}: ${dst.x}..${dst.x + dst.w}@y${dst.y}`
+      );
+    }
+  }
+});
+
+

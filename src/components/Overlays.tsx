@@ -115,7 +115,7 @@ export const TitleMenu: React.FC<{
         className="pointer-events-none fixed inset-0"
         style={{
           background: isRtl
-            ? 'linear-gradient(270deg, rgba(6,8,12,0.84) 0%, rgba(6,8,12,0.52) 34%, rgba(6,8,12,0.14) 64%, rgba(6,8,12,0.03) 100%)'
+            ? 'linear-gradient(270deg, rgba(6,8,12,0.92) 0%, rgba(6,8,12,0.74) 30%, rgba(6,8,12,0.28) 58%, rgba(6,8,12,0.03) 100%)'
             : 'linear-gradient(90deg, rgba(6,8,12,0.84) 0%, rgba(6,8,12,0.52) 34%, rgba(6,8,12,0.14) 64%, rgba(6,8,12,0.03) 100%)',
         }}
       />
@@ -184,7 +184,7 @@ export const TitleMenu: React.FC<{
           {/* Ornamental lantern crest + twin hairline */}
           <svg
             viewBox="0 0 220 20"
-            className="w-[160px] lg:w-[210px] h-auto opacity-85"
+            className="w-[150px] lg:w-[200px] h-auto opacity-85"
             aria-hidden="true"
           >
             <line x1="0" y1="10" x2="86" y2="10" stroke="#c9b99b" strokeOpacity="0.45" strokeWidth="1" />
@@ -193,45 +193,64 @@ export const TitleMenu: React.FC<{
             <line x1="130" y1="10" x2="216" y2="10" stroke="#c9b99b" strokeOpacity="0.45" strokeWidth="1" />
           </svg>
 
-          {/* Main Display Title (always LTR so SVG text anchor never clips in RTL) */}
-          <div dir="ltr" className="max-w-full">
-            <svg
-              viewBox="0 0 490 62"
-              className="w-[270px] sm:w-[350px] lg:w-[460px] h-auto overflow-visible"
-              role="img"
-              aria-label="THE LAST SOUL"
-            >
-              <defs>
-                <linearGradient id="soulTitleGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#faf5ea" />
-                  <stop offset="68%" stopColor="#e6dbc4" />
-                  <stop offset="100%" stopColor="#c4b08b" />
-                </linearGradient>
-              </defs>
-              <text
-                x="0"
-                y="46"
-                textAnchor="start"
-                fill="url(#soulTitleGrad)"
-                fontFamily="Cinzel, Georgia, serif"
-                fontSize="42"
-                letterSpacing="6.5"
-                fontWeight="600"
+          {isRtl ? (
+            /* Sculptural Arabic centerpiece lockup (never awkwardly stacked under a huge English wordmark) */
+            <div className="flex flex-col items-start gap-1.5">
+              <h1
+                className="font-display-auto text-5xl sm:text-6xl lg:text-[74px] font-bold leading-[1.18] tracking-normal text-[#f4ecdc] py-0.5"
+                style={{
+                  textShadow:
+                    '0 1px 0 rgba(255,248,232,0.18), 0 6px 22px rgba(0,0,0,0.72), 0 2px 6px rgba(0,0,0,0.55)',
+                }}
+              >
+                الروح الأخيرة
+              </h1>
+              <span
+                dir="ltr"
+                className="text-[11px] lg:text-xs tracking-[0.42em] text-[#d5c39f] font-normal pl-0.5"
+                style={{
+                  fontFamily: 'Cinzel, Georgia, serif',
+                  textShadow: '0 2px 10px rgba(0,0,0,0.82)',
+                }}
               >
                 THE LAST SOUL
-              </text>
-            </svg>
-          </div>
-
-          {isRtl && (
-            <h1 className="font-display-auto text-3xl lg:text-4xl text-[#f2eadb] leading-none -mt-1">
-              الروح الأخيرة
-            </h1>
+              </span>
+            </div>
+          ) : (
+            /* Monumental English display lockup */
+            <div dir="ltr" className="max-w-full">
+              <svg
+                viewBox="0 0 490 62"
+                className="w-[270px] sm:w-[350px] lg:w-[460px] h-auto overflow-visible"
+                role="img"
+                aria-label="THE LAST SOUL"
+              >
+                <defs>
+                  <linearGradient id="soulTitleGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#faf5ea" />
+                    <stop offset="68%" stopColor="#e6dbc4" />
+                    <stop offset="100%" stopColor="#c4b08b" />
+                  </linearGradient>
+                </defs>
+                <text
+                  x="0"
+                  y="46"
+                  textAnchor="start"
+                  fill="url(#soulTitleGrad)"
+                  fontFamily="Cinzel, Georgia, serif"
+                  fontSize="42"
+                  letterSpacing="6.5"
+                  fontWeight="600"
+                >
+                  THE LAST SOUL
+                </text>
+              </svg>
+            </div>
           )}
 
-          <div className="flex items-center gap-3 w-full max-w-[360px]">
+          <div className="flex items-center gap-3 w-full max-w-[360px] pt-0.5">
             <span className="h-[1px] w-8 bg-[#c9b99b]/60 shrink-0" aria-hidden="true" />
-            <p className="text-xs lg:text-sm text-[#b9b3a7] tracking-[0.04em] leading-relaxed">
+            <p className="text-xs lg:text-sm text-[#c1bbb0] tracking-[0.03em] leading-relaxed">
               {ui.subtitle}
             </p>
           </div>

@@ -1224,43 +1224,65 @@ const REPLACED_TRAP_IDS = new Set([
 
 const STAGE_CORRIDORS: Partial<Record<AreaId, TrapCorridorSpec[]>> = {
   woods: [
-    { atX: 1350, delta: 280, obstacle: { id: 'w_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 3.2, phase: 0.2, damage: 14 } },
-    { atX: 3565, delta: 320, obstacle: { id: 'w_ob_pend1', kind: 'pendulum', y: 232, w: 72, h: 254, range: 0.72, period: 2.8, phase: 0, damage: 16 } },
-    { atX: 4190, delta: 280, obstacle: { id: 'w_ob_spike2', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 2.9, phase: 0.5, damage: 14 } },
+    // After wz_b1 (1100..1270) solo platform
+    { atX: 1350, delta: 260, obstacle: { id: 'w_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 3.2, phase: 0.2, damage: 14 } },
+    // After Section B climb (2040..2910) completes, before gap bridge
+    { atX: 2990, delta: 280, obstacle: { id: 'w_ob_pend1', kind: 'pendulum', y: 232, w: 72, h: 254, range: 0.72, period: 2.8, phase: 0, damage: 16 } },
+    // After Section C climb (3360..4030) completes, before woods_seal gate
+    { atX: 4160, delta: 260, obstacle: { id: 'w_ob_spike2', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 2.9, phase: 0.5, damage: 14 } },
   ],
   city: [
-    { atX: 1530, delta: 280, obstacle: { id: 'c_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 2.8, phase: 0, damage: 16 } },
-    { atX: 1825, delta: 320, obstacle: { id: 'c_ob_pend1', kind: 'pendulum', y: 230, w: 74, h: 256, range: 0.76, period: 2.5, phase: 0.25, damage: 18 } },
-    { atX: 3590, delta: 280, obstacle: { id: 'c_ob_crush1', kind: 'crusher', y: 316, w: 84, h: 68, range: 136, period: 3.4, phase: 0.1, damage: 22 } },
-    { atX: 3980, delta: 260, obstacle: { id: 'c_ob_spike2', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 2.6, phase: 0.6, damage: 16 } },
+    // Before 1300..2060 vault climb (clear of cp_city_1)
+    { atX: 1275, delta: 250, obstacle: { id: 'c_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 2.8, phase: 0, damage: 16 } },
+    // After 1300..2060 vault climb completes, before movingPlatform gap
+    { atX: 2150, delta: 280, obstacle: { id: 'c_ob_pend1', kind: 'pendulum', y: 230, w: 74, h: 256, range: 0.76, period: 2.5, phase: 0.25, damage: 18 } },
+    // Two-trap gauntlet AFTER 3080..3820 Bell Hammer climb completes, before city_gate
+    { atX: 3870, delta: 260, obstacle: { id: 'c_ob_crush1', kind: 'crusher', y: 316, w: 84, h: 68, range: 136, period: 3.4, phase: 0.1, damage: 22 } },
+    { atX: 3980, delta: 240, obstacle: { id: 'c_ob_spike2', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 2.6, phase: 0.6, damage: 16 } },
   ],
   station: [
-    { atX: 1680, delta: 280, obstacle: { id: 'st_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 3.0, phase: 0.2, damage: 14 } },
-    { atX: 1985, delta: 320, obstacle: { id: 'st_ob_pend1', kind: 'pendulum', y: 232, w: 72, h: 254, range: 0.72, period: 2.7, phase: 0.5, damage: 18 } },
-    { atX: 3130, delta: 280, obstacle: { id: 'st_ob_crush1', kind: 'crusher', y: 316, w: 80, h: 68, range: 136, period: 3.3, phase: 0.35, damage: 20 } },
+    // Before 1420..2220 climb (clear of cp_station_1)
+    { atX: 1380, delta: 250, obstacle: { id: 'st_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 3.0, phase: 0.2, damage: 14 } },
+    // After 1420..2220 climb and ghost_love_station (2260)
+    { atX: 2305, delta: 280, obstacle: { id: 'st_ob_pend1', kind: 'pendulum', y: 232, w: 72, h: 254, range: 0.72, period: 2.7, phase: 0.5, damage: 18 } },
+    // After 2860..3390 climb finishes, on clean flat approach to exit
+    { atX: 3460, delta: 260, obstacle: { id: 'st_ob_crush1', kind: 'crusher', y: 316, w: 80, h: 68, range: 136, period: 3.3, phase: 0.35, damage: 20 } },
   ],
   valley: [
-    { atX: 1840, delta: 320, obstacle: { id: 'v_ob_pend1', kind: 'pendulum', y: 230, w: 74, h: 256, range: 0.78, period: 2.4, phase: 0, damage: 20 } },
-    { atX: 2100, delta: 280, obstacle: { id: 'v_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 112, h: 28, period: 2.6, phase: 0.4, damage: 18 } },
-    { atX: 3620, delta: 280, obstacle: { id: 'v_ob_crush1', kind: 'crusher', y: 316, w: 86, h: 68, range: 136, period: 3.0, phase: 0.2, damage: 24 } },
-    { atX: 4070, delta: 320, obstacle: { id: 'v_ob_pend2', kind: 'pendulum', y: 232, w: 72, h: 254, range: 0.74, period: 2.5, phase: 0.6, damage: 20 } },
+    // Before 1620..2320 climb (keeps all 3 platforms intact & contiguous)
+    { atX: 1585, delta: 280, obstacle: { id: 'v_ob_pend1', kind: 'pendulum', y: 230, w: 74, h: 256, range: 0.78, period: 2.4, phase: 0, damage: 20 } },
+    // After 1620..2320 climb finishes
+    { atX: 2420, delta: 260, obstacle: { id: 'v_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 112, h: 28, period: 2.6, phase: 0.4, damage: 18 } },
+    // Before 3380..3870 rune climb (keeps mem_valley_3 -> vl_r2 completely clean!)
+    { atX: 3320, delta: 260, obstacle: { id: 'v_ob_crush1', kind: 'crusher', y: 316, w: 86, h: 68, range: 136, period: 3.0, phase: 0.2, damage: 24 } },
+    // After 3380..3870 rune climb & comparison cutscene, before valley_rune_gate
+    { atX: 4000, delta: 280, obstacle: { id: 'v_ob_pend2', kind: 'pendulum', y: 232, w: 72, h: 254, range: 0.74, period: 2.5, phase: 0.6, damage: 20 } },
   ],
   swamp: [
-    { atX: 1910, delta: 280, obstacle: { id: 'sw_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 112, h: 28, period: 2.7, phase: 0.15, damage: 18 } },
-    { atX: 2195, delta: 320, obstacle: { id: 'sw_ob_pend1', kind: 'pendulum', y: 232, w: 74, h: 254, range: 0.76, period: 2.6, phase: 0.3, damage: 20 } },
-    { atX: 3800, delta: 280, obstacle: { id: 'sw_ob_crush1', kind: 'crusher', y: 316, w: 84, h: 68, range: 136, period: 2.9, phase: 0.5, damage: 24 } },
-    { atX: 4190, delta: 260, obstacle: { id: 'sw_ob_spike2', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 2.5, phase: 0.7, damage: 18 } },
+    // Before 1680..2420 climb (clear of cp_swamp_1)
+    { atX: 1650, delta: 250, obstacle: { id: 'sw_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 112, h: 28, period: 2.7, phase: 0.15, damage: 18 } },
+    // After 1680..2420 climb completes
+    { atX: 2510, delta: 280, obstacle: { id: 'sw_ob_pend1', kind: 'pendulum', y: 232, w: 74, h: 254, range: 0.76, period: 2.6, phase: 0.3, damage: 20 } },
+    // Two-trap gauntlet AFTER 3560..4050 totem climb completes, before swamp_totems gate
+    { atX: 4120, delta: 260, obstacle: { id: 'sw_ob_crush1', kind: 'crusher', y: 316, w: 84, h: 68, range: 136, period: 2.9, phase: 0.5, damage: 24 } },
+    { atX: 4210, delta: 240, obstacle: { id: 'sw_ob_spike2', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 2.5, phase: 0.7, damage: 18 } },
   ],
   fortress: [
-    { atX: 1525, delta: 320, obstacle: { id: 'ft_ob_pend1', kind: 'pendulum', y: 230, w: 76, h: 256, range: 0.8, period: 2.3, phase: 0, damage: 22 } },
-    { atX: 1825, delta: 280, obstacle: { id: 'ft_ob_crush1', kind: 'crusher', y: 316, w: 86, h: 68, range: 136, period: 2.7, phase: 0.4, damage: 26 } },
-    { atX: 3365, delta: 280, obstacle: { id: 'ft_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 112, h: 28, period: 2.4, phase: 0.25, damage: 20 } },
-    { atX: 3680, delta: 320, obstacle: { id: 'ft_ob_pend2', kind: 'pendulum', y: 230, w: 76, h: 256, range: 0.78, period: 2.2, phase: 0.55, damage: 22 } },
-    { atX: 4090, delta: 280, obstacle: { id: 'ft_ob_crush2', kind: 'crusher', y: 316, w: 86, h: 68, range: 136, period: 2.6, phase: 0.15, damage: 26 } },
+    // Before 1280..2060 climb (clear of cp_fort_1)
+    { atX: 1270, delta: 280, obstacle: { id: 'ft_ob_pend1', kind: 'pendulum', y: 230, w: 76, h: 256, range: 0.8, period: 2.3, phase: 0, damage: 22 } },
+    // After 1280..2060 climb completes
+    { atX: 2140, delta: 260, obstacle: { id: 'ft_ob_crush1', kind: 'crusher', y: 316, w: 86, h: 68, range: 136, period: 2.7, phase: 0.4, damage: 26 } },
+    // Before 3120..3930 Lantern Scythe chapel climb (clear of cp_fort_2)
+    { atX: 3080, delta: 260, obstacle: { id: 'ft_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 112, h: 28, period: 2.4, phase: 0.25, damage: 20 } },
+    // After 3120..3930 climb completes, leading up to fortress_furnace gate
+    { atX: 4000, delta: 280, obstacle: { id: 'ft_ob_pend2', kind: 'pendulum', y: 230, w: 76, h: 256, range: 0.78, period: 2.2, phase: 0.55, damage: 22 } },
+    { atX: 4120, delta: 260, obstacle: { id: 'ft_ob_crush2', kind: 'crusher', y: 316, w: 86, h: 68, range: 136, period: 2.6, phase: 0.15, damage: 26 } },
   ],
   void: [
-    { atX: 1740, delta: 320, obstacle: { id: 'vd_ob_pend1', kind: 'pendulum', y: 230, w: 74, h: 256, range: 0.76, period: 2.3, phase: 0.2, damage: 22 } },
-    { atX: 2340, delta: 260, obstacle: { id: 'vd_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 2.4, phase: 0.6, damage: 20 } },
+    // After standalone mirror platform 1520..1700 completes
+    { atX: 1740, delta: 280, obstacle: { id: 'vd_ob_pend1', kind: 'pendulum', y: 230, w: 74, h: 256, range: 0.76, period: 2.3, phase: 0.2, damage: 22 } },
+    // After standalone mirror platform 2120..2300 completes
+    { atX: 2340, delta: 240, obstacle: { id: 'vd_ob_spike1', kind: 'spikes', y: GROUND_Y - 26, w: 96, h: 28, period: 2.4, phase: 0.6, damage: 20 } },
   ],
 };
 
@@ -1281,7 +1303,7 @@ function applyStageWideningAndCorridors() {
       cp_station_1: 1270,
       cp_swamp_1: 1600,
       cp_swamp_2: 3460,
-      cp_fort_1: 1200,
+      cp_fort_1: 1170,
       cp_rooftop_1: 1200,
     };
     for (const cp of area.checkpoints) {
@@ -1324,8 +1346,10 @@ function applyStageWideningAndCorridors() {
       for (const en of area.enemies) {
         if (en.x >= atX) {
           en.x += delta;
-          en.patrolMinX += delta;
+          // Keep enemies patrolling right of the cut outside the dedicated trap corridor.
+          en.patrolMinX = Math.max(en.patrolMinX + delta, atX + delta + 24);
           en.patrolMaxX += delta;
+          if (en.x < en.patrolMinX) en.x = en.patrolMinX;
         } else {
           // Keep enemies patrolling left of the cut outside the dedicated trap corridor.
           en.patrolMaxX = Math.min(en.patrolMaxX, atX - 24);
