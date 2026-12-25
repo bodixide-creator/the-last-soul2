@@ -126,7 +126,7 @@ test('all NO FORGIVENESS scenes, audio logs, and psychological stages have compl
     assert.ok(log.transcriptEn.trim().length > 0 && log.transcriptAr.trim().length > 0);
   }
 
-  assert.ok(NF_POST_ENDING_GATE.promptAr.includes('أنت وصلت للنهاية'));
+  assert.ok(NF_POST_ENDING_GATE.promptAr.includes('لقد وصلت إلى النهاية'));
   assert.ok(NF_POST_ENDING_GATE.keypadAcceptedAr.includes('أنت لم تنسَ'));
 });
 

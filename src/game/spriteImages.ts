@@ -28,6 +28,13 @@ export interface SpriteSheetPack {
   heroRunFluid: ExtractedFrame[];
   /** 8 sequential interaction, landing recovery & lantern-raise frames */
   heroInteractFluid: ExtractedFrame[];
+  /** T1 unified true-alpha PNG Hero sheets (model-sheet locked) */
+  heroV2Locomotion: ExtractedFrame[]; // 0..3=walk, 4..7=run
+  heroV2Actions: ExtractedFrame[]; // 0=idleFront,1=idleSide,2=jump,3=fall,4=dash,5=windup,6=slash,7=heavySlam
+  heroV2Interact: ExtractedFrame[]; // 0=climbA,1=climbB,2=crouch,3=pullLever,4=kneelInspect,5=lanternRaise,6=hurt,7=kneelResolve
+  /** T1 unified true-alpha PNG Mother & Love sheets (model-sheet locked) */
+  motherV2: ExtractedFrame[]; // 0=idle,1=blink,2=walkA,3=walkB,4=reach,5=kneelComfort,6=heartSmile,7=wave
+  loveV2: ExtractedFrame[]; // 0=idle,1=blink,2=walkA,3=walkB,4=reach,5=sorrow,6=heartSmile,7=wave
   /** 4 weapon art illustrations: 0=ashen_blade, 1=mirror_shard, 2=bell_hammer, 3=lantern_scythe */
   weaponIcons: ExtractedFrame[];
   /** Cached PNG data URLs for React HUD weapon slots */
@@ -95,6 +102,15 @@ export interface SpriteSheetPack {
   nfCastAnim: ExtractedFrame[]; // [0..1]=Mara(cold,tired), [2]=Child(point), [3]=skip, [4..7]=MotherEcho(idle,reach,bow,glitch)
   nfBosses: ExtractedFrame[]; // [0..1]=Abandoned, [2..3]=Keeper, [4..5]=Consequence, [6..7]=FinalJudge
   nfEnemies: ExtractedFrame[]; // 0=HollowPatient,1=LeftBehind,2=Prisoner,3=Classmate,4=Furnace,5=Drowned,6=Remembered,7=HollowLunge
+  /** Season 2 multi-frame true-alpha brutal monsters (2x4 each, facing right) */
+  nfEnemiesStalkers: ExtractedFrame[]; // 0..3=HollowButcher, 4..7=PaleShrieker
+  nfEnemiesHeavy: ExtractedFrame[]; // 0..3=IronExecutioner, 4..7=BloodHound
+  /** Season 2 multi-frame true-alpha gothic bosses (2x4 each, facing right) */
+  nfBossesWardens: ExtractedFrame[]; // 0..3=TheAbandoned, 4..7=TheKeeper
+  nfBossesSovereigns: ExtractedFrame[]; // 0..3=TheConsequence, 4..7=TheFinalJudge
+  /** T4 unique true-alpha stage exit doorway sheets (2x2) */
+  doorsAct1: ExtractedFrame[]; // 0=woods, 1=city, 2=station, 3=valley
+  doorsAct2: ExtractedFrame[]; // 0=swamp, 1=fortress, 2=rooftop, 3=void
   nfBgHospital?: HTMLImageElement;
   nfBgCathedral?: HTMLImageElement;
 }
@@ -116,6 +132,13 @@ export const SPRITE_SHEET_URLS = {
   heroFluidJumpIdle: '/src/assets/images/hero_fluid_jump_idle_1797965660646.jpg',
   heroFluidStride: '/src/assets/images/hero_fluid_stride_1797965660427.jpg',
   heroFluidInteract: '/src/assets/images/hero_fluid_interact_sheet_1797965676750.jpg',
+  heroV2Locomotion: '/src/assets/images/hero_v2_locomotion_final.png',
+  heroV2Actions: '/src/assets/images/hero_v2_actions_final.png',
+  heroV2Interact: '/src/assets/images/hero_v2_interact_final.png',
+  motherV2: '/src/assets/images/mother_v2_anim_final.png',
+  loveV2: '/src/assets/images/love_v2_anim_final.png',
+  doorsAct1: '/src/assets/images/doors_act1_final.png',
+  doorsAct2: '/src/assets/images/doors_act2_final.png',
   weaponIcons: '/src/assets/images/weapons_icons_sheet_1797885306694.jpg',
   fireTorch: '/src/assets/images/fire_torch_sheet_1797885309508.jpg',
   torchAnimated: '/src/assets/images/torch_animated_sheet_1797966379415.jpg',
@@ -145,6 +168,10 @@ export const SPRITE_SHEET_URLS = {
   nfCastAnim: '/src/assets/images/nf_cast_anim_sheet_1797979387514.jpg',
   nfBosses: '/src/assets/images/nf_bosses_sheet_1797979388062.jpg',
   nfEnemies: '/src/assets/images/nf_enemies_sheet_1797979388386.jpg',
+  nfEnemiesStalkers: '/src/assets/images/nf_enemies_stalkers.png',
+  nfEnemiesHeavy: '/src/assets/images/nf_enemies_heavy.png',
+  nfBossesWardens: '/src/assets/images/nf_bosses_wardens.png',
+  nfBossesSovereigns: '/src/assets/images/nf_bosses_sovereigns.png',
   nfBgHospital: '/src/assets/images/nf_bg_hospital_city_1797979390097.jpg',
   nfBgCathedral: '/src/assets/images/nf_bg_factory_cathedral_1797979390240.jpg',
 } as const;
@@ -420,6 +447,77 @@ function sliceSheetByRows(
   return result;
 }
 
+/**
+ * Slices an already-transparent true-alpha PNG sprite sheet strictly on its uniform grid
+ * without any chroma-key destruction, trimming each cell tightly to its opaque bounds.
+ */
+function slicePngSheet(
+  img: HTMLImageElement,
+  rows: number,
+  cols: number,
+  makeFlash = false
+): ExtractedFrame[] {
+  const srcW = img.naturalWidth;
+  const srcH = img.naturalHeight;
+  const off = document.createElement('canvas');
+  off.width = srcW;
+  off.height = srcH;
+  const octx = off.getContext('2d', { willReadFrequently: true });
+  if (!octx) return [];
+  octx.imageSmoothingEnabled = false;
+  octx.drawImage(img, 0, 0);
+
+  const cellW = Math.floor(srcW / cols);
+  const cellH = Math.floor(srcH / rows);
+  const frames: ExtractedFrame[] = [];
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const sx = c * cellW;
+      const sy = r * cellH;
+      const data = octx.getImageData(sx, sy, cellW, cellH).data;
+      let minX = cellW;
+      let minY = cellH;
+      let maxX = -1;
+      let maxY = -1;
+      for (let y = 0; y < cellH; y++) {
+        for (let x = 0; x < cellW; x++) {
+          if (data[(y * cellW + x) * 4 + 3] > 24) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX <= minX || maxY <= minY) {
+        const empty = document.createElement('canvas');
+        empty.width = 1;
+        empty.height = 1;
+        frames.push({ canvas: empty, w: 1, h: 1 });
+        continue;
+      }
+      const tw = maxX - minX + 1;
+      const th = maxY - minY + 1;
+      const fc = document.createElement('canvas');
+      fc.width = tw;
+      fc.height = th;
+      const fctx = fc.getContext('2d');
+      if (fctx) {
+        fctx.imageSmoothingEnabled = false;
+        fctx.drawImage(off, sx + minX, sy + minY, tw, th, 0, 0, tw, th);
+      }
+      frames.push({
+        canvas: fc,
+        flashCanvas: makeFlash ? buildFlashCanvas(fc, tw, th) : undefined,
+        w: tw,
+        h: th,
+      });
+    }
+  }
+  return frames;
+}
+
 function cropBustPortrait(base: ExtractedFrame | undefined, cropFrac = 0.54): string | undefined {
   if (!base || base.w <= 4 || base.h <= 4) return undefined;
   try {
@@ -484,6 +582,13 @@ export function getSpritePack(): SpriteSheetPack {
       heroWalkFluid: [],
       heroRunFluid: [],
       heroInteractFluid: [],
+      heroV2Locomotion: [],
+      heroV2Actions: [],
+      heroV2Interact: [],
+      motherV2: [],
+      loveV2: [],
+      doorsAct1: [],
+      doorsAct2: [],
       weaponIcons: [],
       weaponIconUrls: {},
       fireFrames: [],
@@ -521,23 +626,59 @@ export function getSpritePack(): SpriteSheetPack {
       nfCastAnim: [],
       nfBosses: [],
       nfEnemies: [],
+      nfEnemiesStalkers: [],
+      nfEnemiesHeavy: [],
+      nfBossesWardens: [],
+      nfBossesSovereigns: [],
     };
   }
 
   if (!loadingStarted) {
     loadingStarted = true;
     void (async () => {
-      // ===== PHASE 1: CRITICAL (Hero + Walk/Run + Ghosts) — renders IMMEDIATELY =====
-      const [heroImg, heroWalkRunImg, ghostsImg] = await Promise.all([
+      // ===== PHASE 1: CRITICAL (Hero + T1 Unified PNGs + Walk/Run + Ghosts) — renders IMMEDIATELY =====
+      const [
+        heroImg,
+        heroWalkRunImg,
+        ghostsImg,
+        heroV2LocoImg,
+        heroV2ActImg,
+        heroV2IntImg,
+        motherV2Img,
+        loveV2Img,
+      ] = await Promise.all([
         loadImage(SPRITE_SHEET_URLS.hero, true),
         loadImage(SPRITE_SHEET_URLS.heroWalkRun, true),
         loadImage(SPRITE_SHEET_URLS.ghosts, true),
+        loadImage(SPRITE_SHEET_URLS.heroV2Locomotion, true),
+        loadImage(SPRITE_SHEET_URLS.heroV2Actions, true),
+        loadImage(SPRITE_SHEET_URLS.heroV2Interact, true),
+        loadImage(SPRITE_SHEET_URLS.motherV2, true),
+        loadImage(SPRITE_SHEET_URLS.loveV2, true),
       ]);
       if (!cachedPack) return;
 
       if (heroImg) {
         cachedPack.hero = sliceSheetByRows(heroImg, 2, 4, { makeFlash: true }).flat();
         cachedPack.heroPortraitUrl = cropBustPortrait(cachedPack.hero[0], 0.54);
+      }
+      if (heroV2LocoImg) {
+        cachedPack.heroV2Locomotion = slicePngSheet(heroV2LocoImg, 2, 4, true);
+      }
+      if (heroV2ActImg) {
+        cachedPack.heroV2Actions = slicePngSheet(heroV2ActImg, 2, 4, true);
+        if (cachedPack.heroV2Actions[1]) {
+          cachedPack.heroPortraitUrl = cropBustPortrait(cachedPack.heroV2Actions[1], 0.54);
+        }
+      }
+      if (heroV2IntImg) {
+        cachedPack.heroV2Interact = slicePngSheet(heroV2IntImg, 2, 4, true);
+      }
+      if (motherV2Img) {
+        cachedPack.motherV2 = slicePngSheet(motherV2Img, 2, 4, false);
+      }
+      if (loveV2Img) {
+        cachedPack.loveV2 = slicePngSheet(loveV2Img, 2, 4, false);
       }
       if (heroWalkRunImg) {
         const rows = sliceSheetByRows(heroWalkRunImg, 2, 4, { makeFlash: true });
@@ -546,8 +687,8 @@ export function getSpritePack(): SpriteSheetPack {
       }
       if (ghostsImg) {
         cachedPack.ghosts = sliceSheetByRows(ghostsImg, 1, 4).flat();
-        cachedPack.motherPortraitUrl = cropBustPortrait(cachedPack.ghosts[0], 0.44);
-        cachedPack.lovePortraitUrl = cropBustPortrait(cachedPack.ghosts[2], 0.44);
+        cachedPack.motherPortraitUrl = cropBustPortrait(cachedPack.motherV2[0] ?? cachedPack.ghosts[0], 0.44);
+        cachedPack.lovePortraitUrl = cropBustPortrait(cachedPack.loveV2[0] ?? cachedPack.ghosts[2], 0.44);
       }
 
       cachedPack.heroReady = true;
@@ -566,6 +707,8 @@ export function getSpritePack(): SpriteSheetPack {
         torchAnimatedImg,
         leverAnimatedImg,
         slashVfxImg,
+        doorsAct1Img,
+        doorsAct2Img,
       ] = await Promise.all([
         loadImage(SPRITE_SHEET_URLS.heroExtra),
         loadImage(SPRITE_SHEET_URLS.heroInteract),
@@ -578,8 +721,16 @@ export function getSpritePack(): SpriteSheetPack {
         loadImage(SPRITE_SHEET_URLS.torchAnimated),
         loadImage(SPRITE_SHEET_URLS.leverAnimated),
         loadImage(SPRITE_SHEET_URLS.slashVfx),
+        loadImage(SPRITE_SHEET_URLS.doorsAct1),
+        loadImage(SPRITE_SHEET_URLS.doorsAct2),
       ]);
       if (!cachedPack) return;
+      if (doorsAct1Img) {
+        cachedPack.doorsAct1 = slicePngSheet(doorsAct1Img, 2, 2, false);
+      }
+      if (doorsAct2Img) {
+        cachedPack.doorsAct2 = slicePngSheet(doorsAct2Img, 2, 2, false);
+      }
 
       if (heroExtraImg) {
         cachedPack.heroExtra = sliceSheetByRows(heroExtraImg, 2, 4, {
@@ -830,6 +981,10 @@ export function getSpritePack(): SpriteSheetPack {
         nfCastImg,
         nfBossImg,
         nfEnemyImg,
+        nfStalkersImg,
+        nfHeavyImg,
+        nfBossWardensImg,
+        nfBossSovereignsImg,
         nfBgHospImg,
         nfBgCathImg,
       ] = await Promise.all([
@@ -837,6 +992,10 @@ export function getSpritePack(): SpriteSheetPack {
         loadImage(SPRITE_SHEET_URLS.nfCastAnim),
         loadImage(SPRITE_SHEET_URLS.nfBosses),
         loadImage(SPRITE_SHEET_URLS.nfEnemies),
+        loadImage(SPRITE_SHEET_URLS.nfEnemiesStalkers),
+        loadImage(SPRITE_SHEET_URLS.nfEnemiesHeavy),
+        loadImage(SPRITE_SHEET_URLS.nfBossesWardens),
+        loadImage(SPRITE_SHEET_URLS.nfBossesSovereigns),
         loadImage(SPRITE_SHEET_URLS.nfBgHospital),
         loadImage(SPRITE_SHEET_URLS.nfBgCathedral),
       ]);
@@ -871,6 +1030,18 @@ export function getSpritePack(): SpriteSheetPack {
             makeFlash: true,
             cellInset: 3,
           }).flat();
+        }
+        if (nfStalkersImg) {
+          cachedPack.nfEnemiesStalkers = slicePngSheet(nfStalkersImg, 2, 4, true);
+        }
+        if (nfHeavyImg) {
+          cachedPack.nfEnemiesHeavy = slicePngSheet(nfHeavyImg, 2, 4, true);
+        }
+        if (nfBossWardensImg) {
+          cachedPack.nfBossesWardens = slicePngSheet(nfBossWardensImg, 2, 4, true);
+        }
+        if (nfBossSovereignsImg) {
+          cachedPack.nfBossesSovereigns = slicePngSheet(nfBossSovereignsImg, 2, 4, true);
         }
         if (nfBgHospImg) cachedPack.nfBgHospital = nfBgHospImg;
         if (nfBgCathImg) cachedPack.nfBgCathedral = nfBgCathImg;

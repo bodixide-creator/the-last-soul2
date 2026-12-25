@@ -1,8 +1,12 @@
+import { DOOR_THEMES } from './doors';
 import { getSpritePack, type ExtractedFrame } from './spriteImages';
 import type {
+  AreaId,
   BossId,
   CutsceneActorPose,
+  ElevatorRuntime,
   EnemyKind,
+  LadderDef,
   ObstacleDef,
   PlayerAnimState,
   PropDef,
@@ -101,7 +105,113 @@ export function drawHero(
     const fitToTarget = (f: ExtractedFrame, mult = 1): number =>
       (targetBodyH / Math.max(1, f.h)) * mult;
 
-    if (anim.name === 'walk') {
+    // T1 unified true-alpha PNG sprite sheets (model-sheet locked; classicIdle stays strictly on pack.hero[0])
+    const useV2Hero =
+      !classicIdle &&
+      pack.heroV2Locomotion.length >= 8 &&
+      pack.heroV2Actions.length >= 8 &&
+      pack.heroV2Interact.length >= 8 &&
+      pack.heroV2Actions[1].h > 10;
+
+    if (useV2Hero) {
+      const loco = pack.heroV2Locomotion; // 0..3=walk, 4..7=run
+      const act = pack.heroV2Actions; // 0=idleFront,1=idleSide,2=jump,3=fall,4=dash,5=windup,6=slash,7=heavySlam
+      const inter = pack.heroV2Interact; // 0=climbA,1=climbB,2=crouch,3=pullLever,4=kneelInspect,5=lanternRaise,6=hurt,7=kneelResolve
+      if (anim.name === 'walk') {
+        const idx = Math.floor(anim.timer * 8.5) % 4;
+        frame = pickFrame(loco, idx, act[1]);
+        frameScale = fitToTarget(frame, 1.0);
+        offsetY = -Math.abs(Math.sin(anim.timer * Math.PI * 3.4)) * 0.9;
+      } else if (anim.name === 'run') {
+        const idx = 4 + (Math.floor(anim.timer * 12) % 4);
+        frame = pickFrame(loco, idx, act[4]);
+        frameScale = fitToTarget(frame, 0.99);
+        offsetY = -Math.abs(Math.sin(anim.timer * Math.PI * 4.6)) * 1.4;
+      } else if (anim.name === 'climb') {
+        const idx = Math.floor(anim.timer * 7) % 2;
+        frame = pickFrame(inter, idx, act[1]);
+        frameScale = fitToTarget(frame, 1.02);
+      } else if (anim.name === 'crouch') {
+        frame = pickFrame(inter, 2, act[1]);
+        frameScale = fitToTarget(frame, 0.88);
+      } else if (anim.name === 'jump' || anim.name === 'doubleJump') {
+        frame = pickFrame(act, 2, act[1]);
+        frameScale = fitToTarget(frame, anim.name === 'doubleJump' ? 1.03 : 1.0);
+      } else if (anim.name === 'fall') {
+        frame = pickFrame(act, 3, act[1]);
+        frameScale = fitToTarget(frame, 1.04);
+      } else if (anim.name === 'land') {
+        const p = Math.min(1, anim.timer / 0.16);
+        frame = p < 0.5 ? pickFrame(inter, 2, act[1]) : pickFrame(inter, 7, act[1]);
+        frameScale = fitToTarget(frame, p < 0.5 ? 0.88 : 0.94);
+      } else if (anim.name === 'dash') {
+        frame = pickFrame(act, 4, act[1]);
+        frameScale = fitToTarget(frame, 0.98);
+      } else if (
+        anim.name === 'attackLight' ||
+        anim.name === 'attackLight2' ||
+        anim.name === 'attackLight3' ||
+        anim.name === 'attackDash'
+      ) {
+        const p = Math.min(1, anim.timer / weapon.lightDuration);
+        if (anim.name === 'attackDash') {
+          frame = pickFrame(act, 4, act[6]);
+          offsetX = 12;
+        } else if (p < 0.28) {
+          frame = pickFrame(act, 5, act[6]);
+          offsetX = -3;
+        } else if (anim.name === 'attackLight3') {
+          frame = pickFrame(act, 7, act[6]);
+          offsetX = 10;
+        } else {
+          frame = pickFrame(act, 6, act[1]);
+          offsetX = 10;
+        }
+        frameScale = fitToTarget(frame, 1.03);
+      } else if (anim.name === 'attackHeavy' || anim.name === 'attackPlunge') {
+        const p = Math.min(1, anim.timer / weapon.heavyDuration);
+        if (anim.name === 'attackPlunge') {
+          frame = pickFrame(act, 7, act[6]);
+          offsetY = 3;
+        } else if (p < 0.42) {
+          frame = pickFrame(act, 5, act[6]);
+          offsetX = -4;
+        } else {
+          frame = pickFrame(act, 7, act[6]);
+          offsetX = 12;
+        }
+        frameScale = fitToTarget(frame, 1.06);
+      } else if (anim.name === 'hurt' || anim.name === 'knockback') {
+        frame = pickFrame(inter, 6, act[1]);
+        frameScale = fitToTarget(frame, 0.96);
+        useFlash = anim.name === 'hurt' && Math.floor(time * 20) % 2 === 0;
+      } else if (anim.name === 'interact' || anim.name === 'reachMemory') {
+        frame = pickFrame(inter, 4, act[1]);
+        frameScale = fitToTarget(frame, 0.9);
+      } else if (anim.name === 'pullLever') {
+        frame = pickFrame(inter, 3, act[1]);
+        frameScale = fitToTarget(frame, 0.98);
+        offsetX = 4;
+      } else if (anim.name === 'kindleBrazier' || anim.name === 'soulPulse') {
+        frame = pickFrame(inter, 5, act[1]);
+        frameScale = fitToTarget(frame, 1.04);
+      } else if (anim.name === 'lookUp') {
+        frame = pickFrame(inter, 5, act[1]);
+        frameScale = fitToTarget(frame, 1.02);
+      } else if (anim.name === 'death') {
+        frame = pickFrame(inter, 7, act[1]);
+        frameScale = fitToTarget(frame, 0.86);
+      } else if (anim.name === 'getUp') {
+        const p = Math.min(1, anim.timer / 1.4);
+        frame = p < 0.5 ? pickFrame(inter, 7, act[1]) : p < 0.85 ? pickFrame(inter, 4, act[1]) : act[1];
+        frameScale = fitToTarget(frame, p < 0.85 ? 0.9 : 1.0);
+      } else {
+        // Gentle idle breathing between neutral standing views
+        frame = Math.floor(time * 1.1) % 6 === 0 ? act[0] : act[1];
+        frameScale = fitToTarget(frame, 1.0);
+        offsetY = Math.sin(time * 2.1) * 0.7;
+      }
+    } else if (anim.name === 'walk') {
       if (pack.heroWalk.length >= 4 && walkFluidOk) {
         // 8-frame seamless interleaved stride cycle!
         const walkCycle: ExtractedFrame[] = [
@@ -591,80 +701,120 @@ export function drawGhost(
   let frame: ExtractedFrame | null = null;
 
   if (character === 'mother') {
-    // motherFluid: [0:idle, 1:blink, 2:walkA, 3:walkB, 4:reachOne, 5:kneelComfort, (skip 6), 7:waveBack]
-    const mf = pack.motherFluid;
-    const baseIdle = ok(pack.ghosts[0]) ? pack.ghosts[0] : ok(mf[0]) ? mf[0] : null;
-    if (pose === 'walk') {
-      const cycle = [ext[0], mf[2], ext[1], mf[3]].filter(ok);
-      if (cycle.length) frame = cycle[Math.floor(time * 6.4) % cycle.length];
-    } else if (pose === 'reach') {
-      const cycle = [mf[4], pack.ghosts[1], mf[4], mf[0]].filter(ok);
-      if (cycle.length) frame = cycle[Math.floor(time * 2.1) % cycle.length];
-    } else if (pose === 'comfort') {
-      const cycle = [mf[5], ext[2], mf[4]].filter(ok);
-      if (cycle.length) frame = cycle[Math.floor(time * 1.8) % cycle.length];
-    } else if (pose === 'kneel') {
-      const cycle = [mf[5], ext[2]].filter(ok);
-      if (cycle.length) frame = cycle[Math.floor(time * 1.4) % cycle.length];
-    } else if (pose === 'wave') {
-      const cycle = [ext[3], mf[7]].filter(ok);
-      if (cycle.length) frame = cycle[Math.floor(time * 3.8) % cycle.length];
-    } else if (pose === 'heart') {
-      const cycle = [mf[1], mf[4], baseIdle].filter(ok);
-      if (cycle.length) frame = cycle[Math.floor(time * 1.6) % cycle.length];
-    } else if (pose === 'lookUp') {
-      const cycle = [mf[0], mf[1], baseIdle].filter(ok);
-      if (cycle.length) frame = cycle[Math.floor(time * 1.5) % cycle.length];
-    } else {
-      // Lush breathing + soft blinking + subtle veil sway idle loop
-      const cycle = [baseIdle, mf[0], mf[1], mf[0], baseIdle, mf[4]].filter(ok);
-      if (cycle.length) {
-        const seqIdx = Math.floor(time * 1.65) % 8;
-        frame = cycle[seqIdx === 2 ? 2 : seqIdx === 6 ? 1 : seqIdx % Math.max(1, Math.min(2, cycle.length))];
+    const mv2 = pack.motherV2;
+    if (mv2.length >= 8 && ok(mv2[0])) {
+      // Unified T1 Mother sheet: 0=idle, 1=blink, 2=walkA, 3=walkB, 4=reach, 5=kneelComfort, 6=heartSmile, 7=wave
+      if (pose === 'walk') {
+        frame = mv2[Math.floor(time * 5.2) % 2 === 0 ? 2 : 3];
+      } else if (pose === 'reach') {
+        frame = Math.floor(time * 1.8) % 3 === 0 ? mv2[0] : mv2[4];
+      } else if (pose === 'comfort' || pose === 'kneel') {
+        frame = Math.floor(time * 1.5) % 2 === 0 ? mv2[5] : mv2[6];
+      } else if (pose === 'heart') {
+        frame = Math.floor(time * 1.6) % 2 === 0 ? mv2[6] : mv2[1];
+      } else if (pose === 'wave') {
+        frame = mv2[7];
+      } else if (pose === 'lookUp') {
+        frame = Math.floor(time * 1.5) % 3 === 1 ? mv2[1] : mv2[0];
+      } else {
+        const idx = Math.floor(time * 1.4) % 7;
+        frame = idx === 3 ? mv2[1] : mv2[0];
       }
-    }
-    if (!frame && pack.ghosts.length === 4) {
-      frame = pose === 'reach' || pose === 'comfort' ? pack.ghosts[1] : pack.ghosts[0];
+    } else {
+      // Fallback to legacy frames while PNG loads
+      const mf = pack.motherFluid;
+      const baseIdle = ok(pack.ghosts[0]) ? pack.ghosts[0] : ok(mf[0]) ? mf[0] : null;
+      if (pose === 'walk') {
+        const cycle = [ext[0], mf[2], ext[1], mf[3]].filter(ok);
+        if (cycle.length) frame = cycle[Math.floor(time * 6.4) % cycle.length];
+      } else if (pose === 'reach') {
+        const cycle = [mf[4], pack.ghosts[1], mf[4], mf[0]].filter(ok);
+        if (cycle.length) frame = cycle[Math.floor(time * 2.1) % cycle.length];
+      } else if (pose === 'comfort') {
+        const cycle = [mf[5], ext[2], mf[4]].filter(ok);
+        if (cycle.length) frame = cycle[Math.floor(time * 1.8) % cycle.length];
+      } else if (pose === 'kneel') {
+        const cycle = [mf[5], ext[2]].filter(ok);
+        if (cycle.length) frame = cycle[Math.floor(time * 1.4) % cycle.length];
+      } else if (pose === 'wave') {
+        const cycle = [ext[3], mf[7]].filter(ok);
+        if (cycle.length) frame = cycle[Math.floor(time * 3.8) % cycle.length];
+      } else if (pose === 'heart') {
+        const cycle = [mf[1], mf[4], baseIdle].filter(ok);
+        if (cycle.length) frame = cycle[Math.floor(time * 1.6) % cycle.length];
+      } else if (pose === 'lookUp') {
+        const cycle = [mf[0], mf[1], baseIdle].filter(ok);
+        if (cycle.length) frame = cycle[Math.floor(time * 1.5) % cycle.length];
+      } else {
+        const cycle = [baseIdle, mf[0], mf[1], mf[0], baseIdle, mf[4]].filter(ok);
+        if (cycle.length) {
+          const seqIdx = Math.floor(time * 1.65) % 8;
+          frame = cycle[seqIdx === 2 ? 2 : seqIdx === 6 ? 1 : seqIdx % Math.max(1, Math.min(2, cycle.length))];
+        }
+      }
+      if (!frame && pack.ghosts.length === 4) {
+        frame = pose === 'reach' || pose === 'comfort' ? pack.ghosts[1] : pack.ghosts[0];
+      }
     }
   } else {
     // Beloved (love)
-    // loveFluid: [0:idle, 1:blink, (skip 2), 3:walkMid, 4:reachOne, 5:reachBoth, 6:heartSmile, 7:waveBack]
-    // loveExprFluid: [0..3:walkCycle, 4:sorrow, 5:blinkListen, 6:welcome, 7:waveBack]
-    const lf = pack.loveFluid;
-    const le = pack.loveExprFluid;
-    const baseIdle = ok(pack.ghosts[2]) ? pack.ghosts[2] : ok(lf[0]) ? lf[0] : null;
-    if (pose === 'walk') {
-      const cycle = [ext[0], le[0], le[1], lf[3], ext[1], le[2], le[3]].filter(ok);
-      if (cycle.length) frame = cycle[Math.floor(time * 7.8) % cycle.length];
-    } else if (pose === 'reach') {
-      const cycle = [lf[4], le[6], lf[5], ext[2]].filter(ok);
-      if (cycle.length) frame = cycle[Math.floor(time * 2.4) % cycle.length];
-    } else if (pose === 'comfort') {
-      const cycle = [ext[2], lf[5], le[6], lf[6]].filter(ok);
-      if (cycle.length) frame = cycle[Math.floor(time * 2.0) % cycle.length];
-    } else if (pose === 'heart') {
-      const cycle = [ext[3], lf[6], le[5]].filter(ok);
-      if (cycle.length) frame = cycle[Math.floor(time * 1.9) % cycle.length];
-    } else if (pose === 'wave') {
-      const cycle = [lf[7], le[7]].filter(ok);
-      if (cycle.length) frame = cycle[Math.floor(time * 3.8) % cycle.length];
-    } else if (pose === 'sit') {
-      frame = ok(pack.ghosts[3]) ? pack.ghosts[3] : ok(le[4]) ? le[4] : baseIdle;
-    } else if (pose === 'kneel') {
-      const cycle = [le[4], pack.ghosts[3], le[5]].filter(ok);
-      if (cycle.length) frame = cycle[Math.floor(time * 1.5) % cycle.length];
-    } else if (pose === 'lookUp') {
-      const cycle = [lf[0], lf[1], le[5]].filter(ok);
-      if (cycle.length) frame = cycle[Math.floor(time * 1.7) % cycle.length];
-    } else {
-      // Lush breathing + hair ripple + soft smiling blink idle cycle
-      const cycle = [baseIdle, lf[0], lf[1], le[5], lf[0], le[0]].filter(ok);
-      if (cycle.length) {
-        frame = cycle[Math.floor(time * 2.1) % cycle.length];
+    const lv2 = pack.loveV2;
+    if (lv2.length >= 8 && ok(lv2[0])) {
+      // Unified T1 Love sheet: 0=idle, 1=blink, 2=walkA, 3=walkB, 4=reach, 5=sorrow, 6=heartSmile, 7=wave
+      if (pose === 'walk') {
+        frame = lv2[Math.floor(time * 5.8) % 2 === 0 ? 2 : 3];
+      } else if (pose === 'reach') {
+        frame = Math.floor(time * 1.9) % 3 === 0 ? lv2[0] : lv2[4];
+      } else if (pose === 'comfort') {
+        frame = Math.floor(time * 1.8) % 2 === 0 ? lv2[4] : lv2[6];
+      } else if (pose === 'heart') {
+        frame = Math.floor(time * 1.8) % 2 === 0 ? lv2[6] : lv2[1];
+      } else if (pose === 'wave') {
+        frame = lv2[7];
+      } else if (pose === 'sit' || pose === 'kneel') {
+        frame = lv2[5];
+      } else if (pose === 'lookUp') {
+        frame = Math.floor(time * 1.6) % 3 === 1 ? lv2[1] : lv2[0];
+      } else {
+        const idx = Math.floor(time * 1.5) % 7;
+        frame = idx === 3 ? lv2[1] : lv2[0];
       }
-    }
-    if (!frame && pack.ghosts.length === 4) {
-      frame = pose === 'sit' ? pack.ghosts[3] : pack.ghosts[2];
+    } else {
+      const lf = pack.loveFluid;
+      const le = pack.loveExprFluid;
+      const baseIdle = ok(pack.ghosts[2]) ? pack.ghosts[2] : ok(lf[0]) ? lf[0] : null;
+      if (pose === 'walk') {
+        const cycle = [ext[0], le[0], le[1], lf[3], ext[1], le[2], le[3]].filter(ok);
+        if (cycle.length) frame = cycle[Math.floor(time * 7.8) % cycle.length];
+      } else if (pose === 'reach') {
+        const cycle = [lf[4], le[6], lf[5], ext[2]].filter(ok);
+        if (cycle.length) frame = cycle[Math.floor(time * 2.4) % cycle.length];
+      } else if (pose === 'comfort') {
+        const cycle = [ext[2], lf[5], le[6], lf[6]].filter(ok);
+        if (cycle.length) frame = cycle[Math.floor(time * 2.0) % cycle.length];
+      } else if (pose === 'heart') {
+        const cycle = [ext[3], lf[6], le[5]].filter(ok);
+        if (cycle.length) frame = cycle[Math.floor(time * 1.9) % cycle.length];
+      } else if (pose === 'wave') {
+        const cycle = [lf[7], le[7]].filter(ok);
+        if (cycle.length) frame = cycle[Math.floor(time * 3.8) % cycle.length];
+      } else if (pose === 'sit') {
+        frame = ok(pack.ghosts[3]) ? pack.ghosts[3] : ok(le[4]) ? le[4] : baseIdle;
+      } else if (pose === 'kneel') {
+        const cycle = [le[4], pack.ghosts[3], le[5]].filter(ok);
+        if (cycle.length) frame = cycle[Math.floor(time * 1.5) % cycle.length];
+      } else if (pose === 'lookUp') {
+        const cycle = [lf[0], lf[1], le[5]].filter(ok);
+        if (cycle.length) frame = cycle[Math.floor(time * 1.7) % cycle.length];
+      } else {
+        const cycle = [baseIdle, lf[0], lf[1], le[5], lf[0], le[0]].filter(ok);
+        if (cycle.length) {
+          frame = cycle[Math.floor(time * 2.1) % cycle.length];
+        }
+      }
+      if (!frame && pack.ghosts.length === 4) {
+        frame = pose === 'sit' ? pack.ghosts[3] : pack.ghosts[2];
+      }
     }
   }
 
@@ -1133,7 +1283,9 @@ export function drawBoss(
 export function drawProp(
   ctx: CanvasRenderingContext2D,
   prop: PropDef,
-  time: number
+  time: number,
+  areaId: AreaId = 'prologue',
+  doorOpenProgress = 0
 ): void {
   const { x, y, w, h, kind } = prop;
   ctx.save();
@@ -1554,51 +1706,20 @@ export function drawProp(
       break;
     }
     case 'door':
-    case 'exitDoor': {
-      const isOpen = prop.locked === false;
-      // Stone / oak lintel arch
-      px(ctx, x - 10, y - 10, w + 20, h + 10, '#1f1916');
-      px(ctx, x - 6, y - 6, w + 12, h + 6, '#362a23');
-      if (isOpen) {
-        // Warm pale moonlight & freedom spilling onto floor
-        const g = ctx.createRadialGradient(
-          x + w / 2,
-          y + h / 2,
-          8,
-          x + w / 2,
-          y + h / 2,
-          w * 2.2
-        );
-        g.addColorStop(0, 'rgba(235, 244, 255, 0.92)');
-        g.addColorStop(0.5, 'rgba(182, 206, 232, 0.3)');
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(x - 110, y - 60, w + 220, h + 100);
-        px(ctx, x, y, w, h, '#e8f0f7');
-        // Swung-open wooden door leaf on left edge
-        px(ctx, x - 18, y + 2, 18, h - 2, '#2d211b');
-      } else {
-        px(ctx, x, y, w, h, '#281e19');
-        px(ctx, x + 8, y + 8, w - 16, h * 0.42, '#382a22');
-        px(ctx, x + 8, y + h * 0.52, w - 16, h * 0.4, '#382a22');
-        // Iron hinges & keyhole plate
-        px(ctx, x + 2, y + 28, 22, 6, '#4c4f57');
-        px(ctx, x + 2, y + h - 42, 22, 6, '#4c4f57');
-        px(ctx, x + w - 20, y + h / 2 - 4, 8, 12, '#9e8b64');
-        px(ctx, x + w - 17, y + h / 2 + 1, 2, 5, '#12100e');
-      }
-      break;
-    }
+    case 'exitDoor':
     case 'whiteDoor': {
-      const g = ctx.createRadialGradient(x + w / 2, y + h / 2, 8, x + w / 2, y + h / 2, 160);
-      g.addColorStop(0, 'rgba(255,255,255,0.96)');
-      g.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(x + w / 2, y + h / 2, 160, 0, Math.PI * 2);
-      ctx.fill();
-      px(ctx, x - 4, y - 4, w + 8, h + 4, '#c7ccd4');
-      px(ctx, x, y, w, h, '#ffffff');
+      drawThemedDoor(
+        ctx,
+        areaId,
+        x,
+        y,
+        w,
+        h,
+        prop.locked !== false,
+        doorOpenProgress,
+        time,
+        kind === 'whiteDoor'
+      );
       break;
     }
     case 'shrine': {
@@ -2374,3 +2495,487 @@ export function drawProjectileSprite(
   ctx.restore();
   return true;
 }
+
+export function drawLadder(
+  ctx: CanvasRenderingContext2D,
+  lad: LadderDef,
+  _time: number
+): void {
+  const railColor =
+    lad.style === 'iron' ? '#3d4452' : lad.style === 'brass' ? '#7a613b' : '#5e432c';
+  const railHi =
+    lad.style === 'iron' ? '#636e82' : lad.style === 'brass' ? '#b89458' : '#8a6442';
+  const rungColor =
+    lad.style === 'iron' ? '#4d5566' : lad.style === 'brass' ? '#9c7d48' : '#735337';
+  const h = lad.bottomY - lad.topY;
+  const railW = 4;
+
+  ctx.save();
+  // Soft backing shadow for readability against busy parallax
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+  ctx.fillRect(Math.round(lad.x + 2), Math.round(lad.topY), lad.w - 4, h);
+
+  // Rungs
+  const step = 18;
+  for (let ry = lad.topY + 8; ry < lad.bottomY - 4; ry += step) {
+    px(ctx, lad.x + railW, ry, lad.w - railW * 2, 4, rungColor);
+    px(ctx, lad.x + railW, ry, lad.w - railW * 2, 1, railHi);
+  }
+
+  // Left & Right Rails
+  px(ctx, lad.x, lad.topY - 2, railW, h + 4, railColor);
+  px(ctx, lad.x, lad.topY - 2, 1, h + 4, railHi);
+  px(ctx, lad.x + lad.w - railW, lad.topY - 2, railW, h + 4, railColor);
+  px(ctx, lad.x + lad.w - railW, lad.topY - 2, 1, h + 4, railHi);
+
+  // Brass mounting caps at top ledge
+  px(ctx, lad.x - 2, lad.topY - 4, 8, 5, '#b89458');
+  px(ctx, lad.x + lad.w - 6, lad.topY - 4, 8, 5, '#b89458');
+  ctx.restore();
+}
+
+export function drawElevator(
+  ctx: CanvasRenderingContext2D,
+  rt: ElevatorRuntime,
+  time: number
+): void {
+  const def = rt.def;
+  const isBrass = def.style === 'brass';
+  const frameDark = isBrass ? '#4c3b22' : '#252a36';
+  const frameMid = isBrass ? '#785e36' : '#3d4557';
+  const frameHi = isBrass ? '#c29e60' : '#738099';
+  const cabH = 74;
+  const cx = Math.round(rt.x);
+  const cy = Math.round(rt.y);
+
+  ctx.save();
+  // Vertical suspension guide rails between start & end stations
+  const minY = Math.min(def.y, def.endY) - cabH;
+  const maxY = Math.max(def.y, def.endY);
+  const centerX = Math.round(def.x + def.w / 2);
+  ctx.strokeStyle = 'rgba(120, 130, 150, 0.25)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 6]);
+  ctx.beginPath();
+  ctx.moveTo(def.x + 12, minY);
+  ctx.lineTo(def.x + 12, maxY);
+  ctx.moveTo(def.x + def.w - 12, minY);
+  ctx.lineTo(def.x + def.w - 12, maxY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Hoist chain up to gantry
+  const topAnchorY = minY - 24;
+  px(ctx, centerX - 2, topAnchorY, 4, cy - cabH - topAnchorY, '#49505e');
+
+  // Station call-button sconces (start & end stations)
+  const drawCallPost = (sx: number, sy: number, activeGlow: boolean) => {
+    const pxPos = sx + def.w + 10;
+    px(ctx, pxPos, sy - 42, 8, 42, frameDark);
+    px(ctx, pxPos + 2, sy - 40, 4, 38, frameMid);
+    const pulse = 0.65 + Math.sin(time * 4.2) * 0.25;
+    if (activeGlow) {
+      const grad = ctx.createRadialGradient(pxPos + 4, sy - 34, 1, pxPos + 4, sy - 34, 16);
+      grad.addColorStop(0, `rgba(242, 192, 92, ${0.75 * pulse})`);
+      grad.addColorStop(1, 'rgba(242, 192, 92, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(pxPos + 4, sy - 34, 16, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    px(ctx, pxPos + 1, sy - 37, 6, 6, activeGlow ? '#f5cb73' : '#586070');
+  };
+  drawCallPost(def.x, def.y, rt.t > 0.15);
+  drawCallPost(def.endX, def.endY, rt.t < 0.85);
+
+  // Back iron cab silhouette + warm hanging lantern
+  ctx.fillStyle = 'rgba(12, 14, 20, 0.56)';
+  ctx.fillRect(cx + 4, cy - cabH, def.w - 8, cabH);
+  // Roof beam
+  px(ctx, cx - 2, cy - cabH - 6, def.w + 4, 8, frameDark);
+  px(ctx, cx, cy - cabH - 5, def.w, 2, frameHi);
+  // Side stanchions
+  px(ctx, cx + 2, cy - cabH, 5, cabH, frameMid);
+  px(ctx, cx + def.w - 7, cy - cabH, 5, cabH, frameMid);
+
+  // Inside warm lantern glow
+  const glowR = 46;
+  const lg = ctx.createRadialGradient(cx + def.w / 2, cy - cabH + 22, 2, cx + def.w / 2, cy - cabH + 22, glowR);
+  lg.addColorStop(0, `rgba(245, 196, 108, ${rt.moving ? 0.36 : 0.24})`);
+  lg.addColorStop(1, 'rgba(245, 196, 108, 0)');
+  ctx.fillStyle = lg;
+  ctx.beginPath();
+  ctx.arc(cx + def.w / 2, cy - cabH + 22, glowR, 0, Math.PI * 2);
+  ctx.fill();
+  px(ctx, cx + def.w / 2 - 4, cy - cabH + 10, 8, 10, '#f5c76e');
+
+  // Animated sliding lattice doors (closed when traveling, open when docked)
+  const closedFrac = 1 - Math.max(0, Math.min(1, rt.doorOpen));
+  if (closedFrac > 0.04) {
+    const halfMax = (def.w - 14) / 2;
+    const doorW = Math.round(halfMax * closedFrac);
+    ctx.fillStyle = frameMid;
+    ctx.fillRect(cx + 7, cy - cabH + 2, doorW, cabH - 2);
+    ctx.fillRect(cx + def.w - 7 - doorW, cy - cabH + 2, doorW, cabH - 2);
+    ctx.fillStyle = frameHi;
+    ctx.fillRect(cx + 7 + doorW - 2, cy - cabH + 2, 2, cabH - 2);
+    ctx.fillRect(cx + def.w - 7 - doorW, cy - cabH + 2, 2, cabH - 2);
+  }
+
+  // Heavy platform deck
+  px(ctx, cx - 2, cy, def.w + 4, def.h, frameDark);
+  px(ctx, cx, cy, def.w, 3, frameHi);
+  px(ctx, cx + 2, cy + 5, def.w - 4, def.h - 8, frameMid);
+
+  ctx.restore();
+}
+
+export function drawStoryProp(
+  ctx: CanvasRenderingContext2D,
+  kind:
+    | 'mirror'
+    | 'teacup'
+    | 'letter'
+    | 'phone'
+    | 'album'
+    | 'curtain'
+    | 'lantern'
+    | 'tape'
+    | 'brazier'
+    | 'anchor',
+  x: number,
+  y: number,
+  time: number,
+  highlighted: boolean
+): void {
+  const pulse = 0.5 + Math.sin(time * 3.4) * 0.5;
+  const bob = Math.sin(time * 2.2) * 2;
+  ctx.save();
+
+  // Warm pulsing beacon halo behind physical prop so players always spot story beats
+  const isAnchor = kind === 'anchor';
+  const glowColor = isAnchor
+    ? 'rgba(246, 224, 168,'
+    : kind === 'mirror' || kind === 'curtain'
+    ? 'rgba(176, 206, 238,'
+    : kind === 'phone' || kind === 'tape'
+    ? 'rgba(228, 198, 146,'
+    : 'rgba(242, 208, 134,';
+  const glowR = (isAnchor ? 68 : highlighted ? 56 : 42) + pulse * 10;
+  const g = ctx.createRadialGradient(x, y - 24, 3, x, y - 24, glowR);
+  g.addColorStop(0, `${glowColor}${highlighted ? 0.52 : 0.34})`);
+  g.addColorStop(0.55, `${glowColor}${highlighted ? 0.2 : 0.1})`);
+  g.addColorStop(1, `${glowColor}0)`);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y - 24, glowR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Pedestal base shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.42)';
+  ctx.beginPath();
+  ctx.ellipse(x, y + 1, 18, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  switch (kind) {
+    case 'mirror':
+      px(ctx, x - 14, y - 46, 28, 42, '#4a3d31');
+      px(ctx, x - 11, y - 43, 22, 36, '#8fa6bd');
+      px(ctx, x - 7, y - 40, 6, 28, '#c8dff2');
+      // Crack line
+      ctx.strokeStyle = '#1b222c';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x - 6, y - 34);
+      ctx.lineTo(x + 2, y - 24);
+      ctx.lineTo(x + 8, y - 16);
+      ctx.stroke();
+      px(ctx, x - 16, y - 6, 32, 6, '#352a22');
+      break;
+    case 'teacup':
+      px(ctx, x - 16, y - 20, 32, 20, '#3a2d24');
+      px(ctx, x - 18, y - 22, 36, 4, '#544234');
+      px(ctx, x - 6, y - 30, 12, 8, '#e3dacb');
+      px(ctx, x + 6, y - 28, 3, 5, '#c6baa8');
+      px(ctx, x - 8, y - 23, 16, 2, '#d5cab9');
+      // Rising steam wisps
+      ctx.fillStyle = `rgba(240, 232, 214, ${(0.35 + pulse * 0.35).toFixed(2)})`;
+      ctx.fillRect(x - 3, y - 38 - bob * 1.6, 2, 6);
+      ctx.fillRect(x + 2, y - 43 + bob * 1.1, 2, 5);
+      break;
+    case 'letter':
+      px(ctx, x - 14, y - 16, 28, 16, '#3a2d24');
+      px(ctx, x - 10, y - 23 + bob * 0.4, 20, 12, '#efe2c4');
+      ctx.strokeStyle = '#b99f74';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x - 10, y - 23 + bob * 0.4);
+      ctx.lineTo(x, y - 16 + bob * 0.4);
+      ctx.lineTo(x + 10, y - 23 + bob * 0.4);
+      ctx.stroke();
+      px(ctx, x - 2, y - 18 + bob * 0.4, 4, 4, '#9b4a42');
+      break;
+    case 'phone':
+      // Classic station payphone / desk box
+      px(ctx, x - 3, y - 42, 6, 42, '#2d323d');
+      px(ctx, x - 11, y - 50, 22, 26, '#3f4756');
+      px(ctx, x - 8, y - 46, 16, 10, '#1e242e');
+      // Soft glowing 10:15 screen pulse
+      px(ctx, x - 6, y - 44, 12, 6, pulse > 0.5 ? '#f4c97a' : '#8e7448');
+      px(ctx, x - 14, y - 39, 4, 12, '#1f232b');
+      px(ctx, x - 8, y - 31, 16, 3, '#697385');
+      break;
+    case 'album':
+      px(ctx, x - 16, y - 18, 32, 18, '#362a23');
+      px(ctx, x - 13, y - 24 + bob * 0.35, 12, 10, '#e8dcc0');
+      px(ctx, x + 1, y - 24 + bob * 0.35, 12, 10, '#dcd0b4');
+      px(ctx, x - 1, y - 25 + bob * 0.35, 2, 12, '#5e4332');
+      px(ctx, x - 10, y - 21 + bob * 0.35, 6, 4, '#6a7482');
+      px(ctx, x + 4, y - 21 + bob * 0.35, 6, 4, '#8b99a8');
+      break;
+    case 'curtain':
+      px(ctx, x - 20, y - 56, 4, 56, '#4c3e32');
+      px(ctx, x + 16, y - 56, 4, 56, '#4c3e32');
+      px(ctx, x - 22, y - 58, 44, 5, '#6c563e');
+      px(ctx, x - 16, y - 53, 32, 38, '#9eb6cc');
+      // Draped closed curtain halves
+      px(ctx, x - 16, y - 53, 14, 42, '#495264');
+      px(ctx, x + 2, y - 53, 14, 42, '#495264');
+      px(ctx, x - 1, y - 53, 2, 42, `rgba(235, 244, 255, ${(0.55 + pulse * 0.4).toFixed(2)})`);
+      break;
+    case 'tape':
+      px(ctx, x - 15, y - 16, 30, 16, '#323741');
+      px(ctx, x - 11, y - 24, 22, 12, '#4b5363');
+      px(ctx, x - 8, y - 21, 5, 5, '#e8d9bc');
+      px(ctx, x + 3, y - 21, 5, 5, '#e8d9bc');
+      px(ctx, x - 6, y - 15, 12, 2, pulse > 0.5 ? '#f5b964' : '#7b6340');
+      break;
+    case 'brazier':
+      px(ctx, x - 11, y - 24, 22, 24, '#3a3430');
+      px(ctx, x - 15, y - 30, 30, 8, '#4e463f');
+      px(ctx, x - 8, y - 36 - bob * 0.6, 16, 8, '#ef9f4a');
+      px(ctx, x - 4, y - 42 - bob, 8, 8, '#f9e1a0');
+      break;
+    case 'anchor': {
+      // Radiant golden-white Memory Anchor unlocked after defeating Wrath
+      const cy = y - 34 + bob * 1.4;
+      ctx.save();
+      ctx.translate(x, cy);
+      ctx.rotate(time * 0.9);
+      ctx.fillStyle = '#f8e6b4';
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.lineTo(10, 0);
+      ctx.lineTo(0, 14);
+      ctx.lineTo(-10, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = `rgba(255, 244, 212, ${(0.55 + pulse * 0.4).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, cy, 20 + pulse * 4, 0, Math.PI * 2);
+      ctx.stroke();
+      px(ctx, x - 14, y - 6, 28, 6, '#5c5244');
+      break;
+    }
+    case 'lantern':
+    default:
+      px(ctx, x - 3, y - 40, 6, 40, '#362e29');
+      px(ctx, x - 8, y - 44, 16, 6, '#4f463d');
+      px(ctx, x - 6, y - 38, 12, 14, '#f3c872');
+      px(ctx, x - 3, y - 35, 6, 8, '#fff4d4');
+      px(ctx, x - 10, y - 6, 20, 6, '#2d2621');
+      break;
+  }
+
+  // Rising golden motes
+  for (let i = 0; i < 3; i++) {
+    const phase = (time * 0.7 + i * 0.33) % 1;
+    const mx = x + Math.sin(time * 2 + i * 2.1) * 14;
+    const my = y - 14 - phase * 42;
+    ctx.fillStyle = `rgba(250, 232, 184, ${(1 - phase) * (highlighted ? 0.85 : 0.5)})`;
+    ctx.fillRect(Math.round(mx), Math.round(my), 2, 2);
+  }
+
+  // Subtle floating interaction diamond when player is close
+  if (highlighted) {
+    const dy = y - 64 + Math.sin(time * 5.2) * 3;
+    ctx.fillStyle = '#fff1c6';
+    ctx.beginPath();
+    ctx.moveTo(x, dy - 6);
+    ctx.lineTo(x + 5, dy);
+    ctx.lineTo(x, dy + 6);
+    ctx.lineTo(x - 5, dy);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+export function drawThemedDoor(
+  ctx: CanvasRenderingContext2D,
+  areaId: AreaId,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  locked: boolean,
+  openProgress: number,
+  time: number,
+  isWhitePortal: boolean
+): void {
+  const theme = DOOR_THEMES[areaId] ?? DOOR_THEMES.prologue;
+  const pack = getSpritePack();
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const pulse = 0.5 + Math.sin(time * 2.8) * 0.5;
+  const open = locked ? 0 : Math.max(0.12 * (0.65 + pulse * 0.35), Math.min(1, openProgress));
+
+  ctx.save();
+
+  // Floor contact shadow & spilling threshold light pool
+  ctx.fillStyle = 'rgba(0,0,0,0.46)';
+  ctx.beginPath();
+  ctx.ellipse(cx, y + h + 2, w * 0.92, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (!locked) {
+    const glowR = w * (1.8 + open * 1.45) + pulse * 14;
+    const lg = ctx.createRadialGradient(cx, cy, 6, cx, cy, glowR);
+    lg.addColorStop(0, `${theme.glowRgba}${0.5 + open * 0.42})`);
+    lg.addColorStop(0.42, `${theme.glowRgba}${0.18 + open * 0.24})`);
+    lg.addColorStop(1, `${theme.glowRgba}0)`);
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Expanding ground light rays spilling outward toward the hero
+    const rayAlpha = 0.16 + open * 0.26;
+    const rayG = ctx.createLinearGradient(cx, y + h, cx - 105 - open * 65, y + h + 14);
+    rayG.addColorStop(0, `${theme.glowRgba}${rayAlpha.toFixed(2)})`);
+    rayG.addColorStop(1, `${theme.glowRgba}0)`);
+    ctx.fillStyle = rayG;
+    ctx.beginPath();
+    ctx.moveTo(x + 4, y + 12);
+    ctx.lineTo(x + w - 4, y + h);
+    ctx.lineTo(x - 110 - open * 65, y + h + 18);
+    ctx.lineTo(x - 110 - open * 65, y + h - 8);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Animated inner portal core (swirling light behind frame)
+  const innerX = x + 6;
+  const innerY = y + 8;
+  const innerW = w - 12;
+  const innerH = h - 8;
+  if (!locked) {
+    const pg = ctx.createLinearGradient(innerX, innerY, innerX, innerY + innerH);
+    pg.addColorStop(0, isWhitePortal ? '#ffffff' : theme.portalCore);
+    pg.addColorStop(0.65, theme.portalColor);
+    pg.addColorStop(1, isWhitePortal ? '#f4f8ff' : theme.portalCore);
+    ctx.fillStyle = pg;
+    ctx.fillRect(innerX, innerY, innerW, innerH);
+
+    // Subtle shimmer veil scrolling upwards inside open portal
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(innerX, innerY, innerW, innerH);
+    ctx.clip();
+    const bandY = innerY + innerH - ((time * 38) % (innerH + 34));
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(innerX, bandY, innerW, 18);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = '#181920';
+    ctx.fillRect(innerX, innerY, innerW, innerH);
+  }
+
+  // Animated inner door mechanism (double leaves, sliding shutter, or rising iron portcullis)
+  const closedFrac = 1 - Math.max(0, Math.min(1, locked ? 0 : openProgress));
+  if (closedFrac > 0.03 && theme.leafKind !== 'portal') {
+    if (theme.leafKind === 'portcullis') {
+      const dropH = Math.round(innerH * closedFrac);
+      ctx.fillStyle = '#2d2825';
+      for (let bx = innerX + 6; bx < innerX + innerW - 4; bx += 11) {
+        ctx.fillRect(bx, innerY, 4, dropH);
+      }
+      if (dropH > 12) {
+        ctx.fillRect(innerX, innerY + dropH - 8, innerW, 5);
+        ctx.fillStyle = '#605249';
+        ctx.fillRect(innerX, innerY + dropH - 8, innerW, 2);
+      }
+    } else {
+      const halfW = Math.round((innerW / 2) * closedFrac);
+      ctx.fillStyle = theme.leafKind === 'oak' ? '#2c201a' : '#262932';
+      ctx.fillRect(innerX, innerY, halfW, innerH);
+      ctx.fillRect(innerX + innerW - halfW, innerY, halfW, innerH);
+      ctx.fillStyle = theme.leafKind === 'oak' ? '#4a3529' : '#4a5263';
+      if (halfW > 4) {
+        ctx.fillRect(innerX + halfW - 2, innerY, 2, innerH);
+        ctx.fillRect(innerX + innerW - halfW, innerY, 2, innerH);
+      }
+    }
+  }
+
+  // Draw bespoke true-alpha PNG doorway archway frame when loaded!
+  const sheetArr =
+    theme.sheet === 'act1'
+      ? pack.doorsAct1
+      : theme.sheet === 'act2'
+      ? pack.doorsAct2
+      : [];
+  const frame = sheetArr[theme.cellIndex];
+  if (frame && frame.w > 12) {
+    const drawW = Math.round(w * theme.renderScaleW);
+    const drawH = Math.round(h * theme.renderScaleH);
+    const drawX = Math.round(cx - drawW / 2);
+    const drawY = Math.round(y + h - drawH + 3);
+    ctx.drawImage(frame.canvas, drawX, drawY, drawW, drawH);
+  } else {
+    // Crisp fallback gothic arch lintel for prologue / ending / instant boot
+    px(ctx, x - 10, y - 10, w + 20, 12, isWhitePortal ? '#c7ccd4' : '#2d241e');
+    px(ctx, x - 10, y - 2, 12, h + 2, isWhitePortal ? '#c7ccd4' : '#2d241e');
+    px(ctx, x + w - 2, y - 2, 12, h + 2, isWhitePortal ? '#c7ccd4' : '#2d241e');
+    if (theme.leafKind === 'oak' && !locked && openProgress > 0.25) {
+      // Swung oak door leaf perspective
+      px(ctx, x - 16, y + 4, 16, h - 4, '#2d211b');
+    }
+    if (locked) {
+      px(ctx, cx - 5, cy - 2, 10, 12, '#9e8b64');
+      px(ctx, cx - 1, cy + 2, 2, 5, '#12100e');
+    }
+  }
+
+  // Sealed lock rune cross when door is locked (vanishes dramatically when boss defeated!)
+  if (locked) {
+    ctx.strokeStyle = `rgba(218, 120, 102, ${(0.45 + pulse * 0.35).toFixed(2)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 12, cy - 18);
+    ctx.lineTo(x + w - 12, cy + 18);
+    ctx.moveTo(x + w - 12, cy - 18);
+    ctx.lineTo(x + 12, cy + 18);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 10 + pulse * 2, 0, Math.PI * 2);
+    ctx.stroke();
+  } else {
+    // Rising biome motes / fireflies inviting the player through the open door
+    for (let i = 0; i < 6; i++) {
+      const ph = (time * (0.45 + (i % 3) * 0.12) + i * 0.17) % 1;
+      const mx = cx + Math.sin(time * 2.1 + i * 1.9) * (w * 0.58);
+      const my = y + h - 8 - ph * (h * 0.95);
+      ctx.fillStyle = theme.particleColor;
+      ctx.globalAlpha = (1 - ph) * (0.45 + open * 0.45);
+      ctx.fillRect(Math.round(mx), Math.round(my), 2, 2);
+    }
+  }
+
+  ctx.restore();
+}
+
+

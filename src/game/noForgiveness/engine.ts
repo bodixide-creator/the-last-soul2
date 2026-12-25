@@ -7,6 +7,8 @@ import {
   type SolidSurface,
 } from '../physics';
 import { getSpritePack, onSpritePackReady, type ExtractedFrame, type SpriteSheetPack } from '../spriteImages';
+import { SharedGamepadPoller } from '../systems/gamepad';
+import { classifyGamepadId, getInputGlyphs, type InputDeviceKind } from '../systems/inputGlyphs';
 import type { GameSettings } from '../types';
 import {
   loadNfSave,
@@ -51,6 +53,8 @@ interface NfEnemyRuntime {
   dead: boolean;
   vanishAlpha: number;
   attackTimer: number;
+  windupTimer: number;
+  lungeTimer: number;
   frozen: boolean;
 }
 
@@ -97,6 +101,25 @@ interface RainDrop {
   speed: number;
 }
 
+interface BloodDrop {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
+interface BloodDecal {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  alpha: number;
+}
+
 const VIRTUAL_W = 1280;
 const VIRTUAL_H = 720;
 
@@ -108,10 +131,10 @@ const JUDGE_FLASH_QUOTES_EN = [
 ];
 
 const JUDGE_FLASH_QUOTES_AR = [
-  '"كنت تعبان."',
-  '"أنت مكنتش بتسمع."',
+  '"كنتُ مرهقًا."',
+  '"لم تعد تصغي إليّ."',
   '"١٠:١٥ — مكالمة فائتة."',
-  '"النية مش دايمًا بتصلح اللي اتكسر."',
+  '"النيّة وحدها لا تُصلح ما انكسر."',
 ];
 
 export class NoForgivenessEngine {
@@ -197,8 +220,12 @@ export class NoForgivenessEngine {
   private puzzleHint: string | null = null;
   private puzzleHintTimer = 0;
 
-  // Atmospheric weather
+  // Atmospheric weather & brutal gore FX
   private rainDrops: RainDrop[] = [];
+  private bloodDrops: BloodDrop[] = [];
+  private bloodDecals: BloodDecal[] = [];
+  private hitstopTimer = 0;
+  private damageVignette = 0;
 
   // Input state
   private keys = new Set<string>();
@@ -206,6 +233,17 @@ export class NoForgivenessEngine {
   private virtualRight = false;
   private jumpQueued = false;
   private controllerConnected = false;
+  private inputDevice: InputDeviceKind = 'keyboard';
+  private gamepadPoller = new SharedGamepadPoller();
+  private padMoveDir: -1 | 0 | 1 = 0;
+  private padUpHeld = false;
+  private padDownHeld = false;
+  private parryTimer = 0;
+  private parryCooldown = 0;
+  private counterReadyTimer = 0;
+  private parryRingTimer = 0;
+  private slowMoTimer = 0;
+  private counterText: { text: string; x: number; y: number; life: number; color: string } | null = null;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -292,7 +330,8 @@ export class NoForgivenessEngine {
       return;
     }
     if (action === 'jump') this.jumpQueued = true;
-    else if (action === 'attack' || action === 'heavy') this.tryAttack();
+    else if (action === 'attack') this.tryAttack();
+    else if (action === 'heavy') this.tryParry();
     else if (action === 'dash') this.tryDash();
     else if (action === 'interact') this.tryInteract();
   }
@@ -380,6 +419,16 @@ export class NoForgivenessEngine {
     }
   }
 
+  public openAudioLogById(logId: string): void {
+    const found = NF_AUDIO_LOGS.find((l) => l.id === logId);
+    if (!found) return;
+    if (!this.save.collectedAudioLogs.includes(found.id)) return;
+    this.activeAudioLog = found;
+    this.phase = 'audiolog';
+    this.audio.playGhostCue(true);
+    this.emitSnapshot();
+  }
+
   public loadStage(stageId: SecretStageId, playOpeningBlack = false): void {
     const def = NF_STAGES[stageId];
     this.stage = def;
@@ -415,25 +464,31 @@ export class NoForgivenessEngine {
     this.flashQuoteTimer = 0;
     this.puzzleHint = null;
     this.puzzleHintTimer = 0;
+    this.bloodDrops = [];
+    this.bloodDecals = [];
+    this.hitstopTimer = 0;
+    this.damageVignette = 0;
 
-    // Spawn enemies
+    // Spawn brutal Season 2 enemies
     this.enemies = def.enemies.map((sp) => ({
       id: sp.id,
       kind: sp.kind,
       x: sp.x,
       y: sp.y,
-      w: sp.kind === 'prisoner' || sp.kind === 'furnace' ? 42 : sp.kind === 'classmate' ? 28 : 34,
-      h: sp.kind === 'prisoner' || sp.kind === 'furnace' ? 62 : sp.kind === 'classmate' ? 46 : 56,
-      vx: sp.kind === 'hollow_patient' ? 38 : sp.kind === 'classmate' ? 115 : 64,
-      hp: sp.kind === 'prisoner' || sp.kind === 'furnace' ? 80 : 48,
-      maxHp: sp.kind === 'prisoner' || sp.kind === 'furnace' ? 80 : 48,
+      w: sp.kind === 'prisoner' || sp.kind === 'furnace' ? 46 : sp.kind === 'classmate' ? 38 : 40,
+      h: sp.kind === 'prisoner' || sp.kind === 'furnace' ? 68 : sp.kind === 'classmate' ? 42 : 62,
+      vx: sp.kind === 'hollow_patient' ? 48 : sp.kind === 'classmate' ? 140 : 76,
+      hp: sp.kind === 'prisoner' || sp.kind === 'furnace' ? 110 : 62,
+      maxHp: sp.kind === 'prisoner' || sp.kind === 'furnace' ? 110 : 62,
       facing: -1,
       patrolMinX: sp.patrolMinX,
       patrolMaxX: sp.patrolMaxX,
       hitFlash: 0,
       dead: false,
       vanishAlpha: 1,
-      attackTimer: 1.5,
+      attackTimer: 1.1 + Math.random() * 0.6,
+      windupTimer: 0,
+      lungeTimer: 0,
       frozen: false,
     }));
 
@@ -569,19 +624,48 @@ export class NoForgivenessEngine {
 
   private tryAttack(): void {
     if (this.phase !== 'playing' || this.attackTimer > 0 || this.lockInputTimer > 0) return;
-    this.attackTimer = 0.28;
+    this.attackTimer = this.counterReadyTimer > 0 ? 0.22 : 0.28;
     this.attackHitSet.clear();
-    this.audio.playSwing(false, 'ashen_blade');
+    this.audio.playSwing(this.counterReadyTimer > 0, 'ashen_blade');
+  }
+
+  private tryParry(): void {
+    if (this.phase !== 'playing' || this.parryCooldown > 0 || this.lockInputTimer > 0) return;
+    this.parryTimer = 0.22;
+    this.parryCooldown = 0.48;
+    this.audio.playSwing(false, 'mirror_shard');
+    this.emitSnapshot();
   }
 
   private tryDash(): void {
     if (this.phase !== 'playing' || this.dashCooldown > 0 || this.lockInputTimer > 0) return;
-    this.dashTimer = 0.18;
-    this.dashCooldown = 0.72;
-    this.invulnTimer = Math.max(this.invulnTimer, 0.22);
+    this.dashTimer = 0.19;
+    this.dashCooldown = 0.68;
+    this.invulnTimer = Math.max(this.invulnTimer, 0.24);
     this.pvx = this.facing * 520;
     this.pvy = 0;
     this.audio.playDash();
+  }
+
+  private triggerCounterSuccess(kind: 'parry' | 'dodge'): void {
+    this.counterReadyTimer = 2.6;
+    this.attackTimer = 0;
+    this.parryRingTimer = 0.42;
+    this.slowMoTimer = 0.34;
+    this.hitstopTimer = 0.095;
+    this.hp = Math.min(this.maxHp, this.hp + 8);
+    this.invulnTimer = Math.max(this.invulnTimer, 0.45);
+    this.addShake(0.22, 8);
+    this.audio.playHit(true, 'bell_hammer');
+    const isAr = this.settings.language === 'ar';
+    this.counterText = {
+      text: kind === 'parry' ? (isAr ? 'صدّ!' : 'PARRY!') : (isAr ? 'تفادٍ مثالي!' : 'PERFECT DODGE!'),
+      x: this.px + this.pw / 2,
+      y: this.py - 18,
+      life: 0.9,
+      color: kind === 'parry' ? '#f5d47a' : '#7ad6f5',
+    };
+    this.emitSnapshot();
   }
 
   private findNearbyInteract(): { type: 'interact' | 'log'; item: unknown } | null {
@@ -790,9 +874,7 @@ export class NoForgivenessEngine {
     }
 
     if (this.phase === 'audiolog') {
-      if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyE') {
-        this.closeAudioLog();
-      }
+      // Space is reserved for cassette Play/Pause inside AudioTapePlayer; Escape closes the deck
       return;
     }
 
@@ -803,11 +885,15 @@ export class NoForgivenessEngine {
 
     if (this.phase !== 'playing') return;
 
+    if (this.inputDevice !== 'keyboard') {
+      this.inputDevice = 'keyboard';
+    }
     if (e.code === 'Space' || e.code === 'KeyW' || e.code === 'ArrowUp') {
       const onLadder = this.isOverLadder();
       if (!onLadder) this.jumpQueued = true;
     }
     if (e.code === 'KeyJ' || e.code === 'KeyZ' || e.code === 'KeyF') this.tryAttack();
+    if (e.code === 'KeyK' || e.code === 'KeyC') this.tryParry();
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyL' || e.code === 'KeyX') {
       this.tryDash();
     }
@@ -837,9 +923,146 @@ export class NoForgivenessEngine {
     this.rafId = requestAnimationFrame(this.loop);
   };
 
+  private spawnBloodBurst(x: number, y: number, count: number, dir: number, addPuddle = true): void {
+    const colors = ['#7a0910', '#a8121a', '#c92028', '#52060b'];
+    for (let i = 0; i < count; i++) {
+      const spread = (Math.random() - 0.35) * 280;
+      const vx = dir * (90 + Math.random() * 210) + spread * 0.45;
+      const vy = -120 - Math.random() * 260;
+      const life = 0.35 + Math.random() * 0.45;
+      this.bloodDrops.push({
+        x,
+        y,
+        vx,
+        vy,
+        size: 2.5 + Math.random() * 4.2,
+        life,
+        maxLife: life,
+        color: colors[i % colors.length],
+      });
+    }
+    if (addPuddle && this.bloodDecals.length < 64) {
+      const groundY = this.stage.groundY;
+      this.bloodDecals.push({
+        x: x - 14 - Math.random() * 14,
+        y: groundY - 1,
+        w: 26 + Math.random() * 34,
+        h: 4 + Math.random() * 4,
+        alpha: 0.72 + Math.random() * 0.25,
+      });
+    }
+  }
+
+  private pollGamepad(): void {
+    const gp = this.gamepadPoller.poll(this.settings.gamepadBindings);
+    if (!gp.connected) {
+      this.padMoveDir = 0;
+      this.padUpHeld = false;
+      this.padDownHeld = false;
+      return;
+    }
+    const rawPads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    for (let i = 0; i < rawPads.length; i++) {
+      const p = rawPads[i];
+      if (p && p.connected) {
+        this.inputDevice = classifyGamepadId(p.id || '');
+        break;
+      }
+    }
+    if (!this.controllerConnected) {
+      this.controllerConnected = true;
+      this.emitSnapshot();
+    }
+    this.padMoveDir = gp.moveDir;
+    this.padUpHeld = gp.upHeld;
+    this.padDownHeld = gp.downHeld;
+
+    if (this.phase === 'opening_black') {
+      if (gp.jumpPressed || gp.interactPressed || gp.pausePressed) this.openingTimer = 99;
+      return;
+    }
+    if (this.phase === 'audiolog') {
+      if (gp.interactPressed || gp.pausePressed) this.closeAudioLog();
+      return;
+    }
+    if (this.phase === 'scene' || this.phase === 'ending_room') {
+      if (gp.jumpPressed || gp.interactPressed) this.advanceScene();
+      else if (gp.pausePressed && this.phase !== 'ending_room') this.skipScene();
+      return;
+    }
+    if (this.phase === 'gameover') {
+      if (gp.jumpPressed || gp.interactPressed) this.restartStage();
+      return;
+    }
+    if (gp.pausePressed) {
+      if (this.phase === 'playing') {
+        this.phase = 'paused';
+        this.emitSnapshot();
+      } else if (this.phase === 'paused') {
+        this.phase = 'playing';
+        this.emitSnapshot();
+      }
+      return;
+    }
+    if (this.phase !== 'playing') return;
+    if (gp.jumpPressed) this.jumpQueued = true;
+    if (gp.attackPressed) this.tryAttack();
+    if (gp.heavyPressed) this.tryParry();
+    if (gp.dashPressed || gp.switchWeaponPressed) this.tryDash();
+    if (gp.interactPressed) this.tryInteract();
+  }
+
   private update(dt: number): void {
+    const rawDt = dt;
+    if (this.slowMoTimer > 0) {
+      this.slowMoTimer = Math.max(0, this.slowMoTimer - rawDt);
+      dt = rawDt * 0.45;
+    }
+    if (this.parryTimer > 0) this.parryTimer = Math.max(0, this.parryTimer - rawDt);
+    if (this.parryCooldown > 0) this.parryCooldown = Math.max(0, this.parryCooldown - rawDt);
+    if (this.counterReadyTimer > 0) this.counterReadyTimer = Math.max(0, this.counterReadyTimer - rawDt);
+    if (this.parryRingTimer > 0) this.parryRingTimer = Math.max(0, this.parryRingTimer - rawDt);
+    if (this.counterText) {
+      this.counterText.life -= rawDt;
+      this.counterText.y -= 28 * rawDt;
+      if (this.counterText.life <= 0) this.counterText = null;
+    }
     this.time += dt;
+    this.pollGamepad();
+
+    // Update crimson blood droplets even during hitstop for visceral punch
+    for (let i = this.bloodDrops.length - 1; i >= 0; i--) {
+      const d = this.bloodDrops[i];
+      d.life -= dt;
+      if (d.life <= 0) {
+        this.bloodDrops.splice(i, 1);
+        continue;
+      }
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.vy += 880 * dt;
+      if (d.y >= this.stage.groundY) {
+        if (this.bloodDecals.length < 72 && Math.random() < 0.35) {
+          this.bloodDecals.push({
+            x: d.x - 4,
+            y: this.stage.groundY - 1,
+            w: 6 + Math.random() * 12,
+            h: 3,
+            alpha: 0.78,
+          });
+        }
+        this.bloodDrops.splice(i, 1);
+      }
+    }
+
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+      return;
+    }
+
     if (this.glitchIntensity > 0) this.glitchIntensity = Math.max(0, this.glitchIntensity - dt * 1.4);
+    if (this.damageVignette > 0) this.damageVignette = Math.max(0, this.damageVignette - dt * 1.8);
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;
@@ -972,10 +1195,10 @@ export class NoForgivenessEngine {
     const waterSlow = this.stage.waterLevelY && this.py + this.ph > this.stage.waterLevelY ? 0.78 : 1.0;
     const speed = PLAYER_PHYSICS.moveSpeed * psych.speedMult * waterSlow;
 
-    const moveLeft = this.keys.has('KeyA') || this.keys.has('ArrowLeft') || this.virtualLeft;
-    const moveRight = this.keys.has('KeyD') || this.keys.has('ArrowRight') || this.virtualRight;
-    const moveUp = this.keys.has('KeyW') || this.keys.has('ArrowUp');
-    const moveDown = this.keys.has('KeyS') || this.keys.has('ArrowDown');
+    const moveLeft = this.keys.has('KeyA') || this.keys.has('ArrowLeft') || this.virtualLeft || this.padMoveDir === -1;
+    const moveRight = this.keys.has('KeyD') || this.keys.has('ArrowRight') || this.virtualRight || this.padMoveDir === 1;
+    const moveUp = this.keys.has('KeyW') || this.keys.has('ArrowUp') || this.padUpHeld;
+    const moveDown = this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.padDownHeld;
 
     if (this.invulnTimer > 0) this.invulnTimer -= dt;
     if (this.dashCooldown > 0) this.dashCooldown -= dt;
@@ -1099,36 +1322,66 @@ export class NoForgivenessEngine {
         w: 60,
         h: this.ph + 14,
       };
+      const isCounter = this.counterReadyTimer > 0;
+      const dmgMult = isCounter ? 2.2 : 1;
       for (const e of this.enemies) {
         if (e.dead || this.attackHitSet.has(e.id)) continue;
         if (rectsOverlap(hitRect, e)) {
           this.attackHitSet.add(e.id);
-          e.hp -= 24;
-          e.hitFlash = 0.14;
-          this.audio.playHit(false, 'ashen_blade');
-          this.addShake(0.1, 4);
-          if (e.hp <= 0) e.dead = true;
+          e.hp -= Math.round(28 * dmgMult);
+          e.hitFlash = 0.18;
+          e.x += this.facing * (isCounter ? 26 : 12);
+          if (isCounter) {
+            this.counterReadyTimer = 0;
+            this.counterText = {
+              text: this.settings.language === 'ar' ? 'ضربة مرتدة!' : 'COUNTER!',
+              x: e.x + e.w / 2,
+              y: e.y - 12,
+              life: 0.72,
+              color: '#f5d47a',
+            };
+          }
+          this.hitstopTimer = e.hp <= 0 ? 0.085 : isCounter ? 0.075 : 0.05;
+          this.spawnBloodBurst(e.x + e.w / 2, e.y + e.h * 0.42, e.hp <= 0 ? 30 : isCounter ? 22 : 14, this.facing, true);
+          this.audio.playHit(e.hp <= 0 || isCounter, isCounter ? 'bell_hammer' : 'ashen_blade');
+          this.addShake(e.hp <= 0 || isCounter ? 0.24 : 0.12, e.hp <= 0 || isCounter ? 10 : 6);
+          if (e.hp <= 0) {
+            e.dead = true;
+            this.glitchIntensity = Math.max(this.glitchIntensity, 0.22);
+          }
         }
       }
       if (this.boss && this.boss.active && !this.boss.dead && !this.attackHitSet.has(this.boss.def.id)) {
         if (rectsOverlap(hitRect, this.boss)) {
           this.attackHitSet.add(this.boss.def.id);
-          this.boss.hp -= 22;
-          this.boss.hitFlash = 0.12;
-          this.audio.playHit(false, 'ashen_blade');
-          this.addShake(0.12, 5);
+          this.boss.hp -= Math.round(24 * dmgMult);
+          this.boss.hitFlash = 0.16;
+          if (isCounter) {
+            this.counterReadyTimer = 0;
+            this.counterText = {
+              text: this.settings.language === 'ar' ? 'ضربة مرتدة!' : 'COUNTER!',
+              x: this.boss.x + this.boss.w / 2,
+              y: this.boss.y - 16,
+              life: 0.75,
+              color: '#f5d47a',
+            };
+          }
+          this.hitstopTimer = isCounter ? 0.08 : 0.055;
+          this.spawnBloodBurst(this.boss.x + this.boss.w / 2, this.boss.y + this.boss.h * 0.4, isCounter ? 24 : 16, this.facing, true);
+          this.audio.playHit(isCounter, isCounter ? 'bell_hammer' : 'ashen_blade');
+          this.addShake(isCounter ? 0.24 : 0.16, isCounter ? 10 : 7);
           if (this.boss.hp <= 0) this.onBossDefeated();
         }
       }
     }
 
-    // Update hazards
+    // Update harsh hazards
     for (const h of this.stage.hazards) {
-      const period = h.period ?? 2.8;
+      const period = h.period ?? 2.6;
       const phase = ((this.time / period) + (h.phase ?? 0)) % 1;
-      const active = h.kind === 'steam' ? phase < 0.36 : true;
+      const active = h.kind === 'steam' ? phase < 0.4 : true;
       if (active && rectsOverlap({ x: this.px, y: this.py, w: this.pw, h: this.ph }, h)) {
-        this.damagePlayer(h.damage);
+        this.damagePlayer(Math.max(18, Math.round(h.damage * 1.35)));
       }
     }
 
@@ -1163,41 +1416,70 @@ export class NoForgivenessEngine {
     for (const e of this.enemies) {
       if (e.dead) continue;
       if (e.hitFlash > 0) e.hitFlash -= dt;
+      if (e.attackTimer > 0) e.attackTimer -= dt;
 
       const dx = this.px - e.x;
       const dist = Math.abs(dx);
+      const dir = (Math.sign(dx) || 1) as 1 | -1;
 
-      if (e.kind === 'hollow_patient') {
-        // Freezes dead-still whenever Kareem faces it!
-        const playerLookingAt = Math.sign(e.x - this.px) === this.facing && dist < 560;
-        e.frozen = playerLookingAt;
-        if (!playerLookingAt && dist < 460) {
-          const dir = Math.sign(dx) || 1;
-          e.facing = dir as 1 | -1;
-          e.x += dir * 105 * dt;
+      if (e.lungeTimer > 0) {
+        e.lungeTimer -= dt;
+        const lungeSpd = e.kind === 'classmate' ? 380 : e.kind === 'prisoner' || e.kind === 'furnace' ? 230 : 300;
+        e.x += e.facing * lungeSpd * dt;
+      } else if (e.windupTimer > 0) {
+        e.windupTimer -= dt;
+        if (e.windupTimer <= 0) {
+          e.lungeTimer = 0.24;
+          e.attackTimer = e.kind === 'classmate' ? 1.45 : 1.95;
+          this.audio.playSwing(true, 'ashen_blade');
+        }
+      } else if (e.kind === 'hollow_patient') {
+        // Hollow Butcher stalks aggressively and lunges when close
+        const playerLookingAt = Math.sign(e.x - this.px) === this.facing && dist < 520;
+        e.frozen = playerLookingAt && dist > 165;
+        if (!e.frozen && dist < 490) {
+          e.facing = dir;
+          if (dist < 145 && e.attackTimer <= 0) {
+            e.windupTimer = 0.34;
+          } else {
+            e.x += dir * 132 * dt;
+          }
         }
       } else if (e.kind === 'left_behind') {
-        // Fades briefly when Kareem steps very close
-        e.vanishAlpha = dist < 130 ? Math.max(0.2, e.vanishAlpha - dt * 2.4) : Math.min(1, e.vanishAlpha + dt * 1.6);
-        e.x += e.facing * 52 * dt;
-        if (e.x < e.patrolMinX) e.facing = 1;
-        if (e.x > e.patrolMaxX) e.facing = -1;
-      } else {
-        // Patrol + light chase
-        const chaseSpeed = e.kind === 'classmate' ? 128 : e.kind === 'prisoner' ? 82 : 68;
-        if (dist < 260) {
-          const dir = Math.sign(dx) || 1;
-          e.facing = dir as 1 | -1;
-          e.x += dir * chaseSpeed * dt;
+        // Pale Shrieker weaves, phases slightly, then shrieks & rakes
+        e.vanishAlpha = dist < 95 ? Math.max(0.32, e.vanishAlpha - dt * 1.8) : Math.min(1, e.vanishAlpha + dt * 1.8);
+        if (dist < 320) {
+          e.facing = dir;
+          if (dist < 130 && e.attackTimer <= 0) {
+            e.windupTimer = 0.32;
+          } else {
+            e.x += dir * 102 * dt;
+          }
         } else {
-          e.x += e.facing * 54 * dt;
+          e.x += e.facing * 68 * dt;
+          if (e.x < e.patrolMinX) e.facing = 1;
+          if (e.x > e.patrolMaxX) e.facing = -1;
+        }
+      } else {
+        // Iron Executioner / Blood Hound brutal patrol & lunge chase
+        const chaseSpeed = e.kind === 'classmate' ? 168 : e.kind === 'prisoner' || e.kind === 'furnace' ? 98 : 112;
+        if (dist < 340) {
+          e.facing = dir;
+          if (dist < (e.kind === 'classmate' ? 170 : 128) && e.attackTimer <= 0) {
+            e.windupTimer = e.kind === 'prisoner' || e.kind === 'furnace' ? 0.48 : 0.3;
+          } else {
+            e.x += dir * chaseSpeed * dt;
+          }
+        } else {
+          e.x += e.facing * 66 * dt;
           if (e.x < e.patrolMinX) e.facing = 1;
           if (e.x > e.patrolMaxX) e.facing = -1;
         }
       }
 
-      if (e.vanishAlpha > 0.45 && rectsOverlap(pRect, e)) {
-        this.damagePlayer(12);
+      if (e.vanishAlpha > 0.4 && rectsOverlap(pRect, e)) {
+        const dmg = e.lungeTimer > 0 ? 24 : e.kind === 'prisoner' || e.kind === 'furnace' ? 22 : 17;
+        this.damagePlayer(dmg);
       }
     }
   }
@@ -1325,12 +1607,25 @@ export class NoForgivenessEngine {
   }
 
   private damagePlayer(amount: number): void {
-    if (this.invulnTimer > 0 || this.phase !== 'playing') return;
+    if (this.phase !== 'playing') return;
+    if (this.parryTimer > 0) {
+      this.parryTimer = 0;
+      this.triggerCounterSuccess('parry');
+      return;
+    }
+    if (this.dashTimer > 0 && this.counterReadyTimer <= 0) {
+      this.triggerCounterSuccess('dodge');
+      return;
+    }
+    if (this.invulnTimer > 0) return;
     this.hp = Math.max(0, this.hp - amount);
-    this.invulnTimer = 0.9;
-    this.addShake(0.24, 7);
+    this.invulnTimer = 0.72;
+    this.hitstopTimer = 0.05;
+    this.damageVignette = 0.95;
+    this.spawnBloodBurst(this.px + this.pw / 2, this.py + this.ph * 0.45, 22, -this.facing, true);
+    this.addShake(0.32, 10);
     this.audio.playPlayerHurt();
-    this.glitchIntensity = 0.3;
+    this.glitchIntensity = 0.42;
     if (this.hp <= 0) {
       this.phase = 'gameover';
       this.audio.setTheme('silence');
@@ -1380,11 +1675,13 @@ export class NoForgivenessEngine {
     this.drawInteractables(ctx);
     this.drawAudioLogs(ctx);
     this.drawPlatforms(ctx);
+    this.drawBloodDecals(ctx);
     this.drawLadders(ctx);
     this.drawHazards(ctx);
     this.drawEnemies(ctx);
     this.drawBoss(ctx);
     this.drawPlayer(ctx);
+    this.drawBloodDrops(ctx);
     this.drawProjectiles(ctx);
 
     // Flooded station water surface
@@ -1421,6 +1718,24 @@ export class NoForgivenessEngine {
     vg.addColorStop(1, `rgba(4,4,6,${psych.vignette})`);
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+
+    // Visceral crimson hit & low-HP heartbeat vignette
+    const lowHpPulse = this.hp < 40 ? (0.28 + Math.sin(this.time * 6.5) * 0.14) * (1 - this.hp / 45) : 0;
+    const redAmt = Math.min(0.85, Math.max(this.damageVignette * 0.62, lowHpPulse));
+    if (redAmt > 0.02) {
+      const rg = ctx.createRadialGradient(
+        VIRTUAL_W / 2,
+        VIRTUAL_H * 0.5,
+        VIRTUAL_W * 0.18,
+        VIRTUAL_W / 2,
+        VIRTUAL_H * 0.5,
+        VIRTUAL_W * 0.72
+      );
+      rg.addColorStop(0, 'rgba(130,8,14,0)');
+      rg.addColorStop(1, `rgba(145,10,18,${redAmt})`);
+      ctx.fillStyle = rg;
+      ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+    }
 
     // Rare dramatic glitch horizontal slices (never constant spam!)
     if (this.glitchIntensity > 0.05) {
@@ -1945,8 +2260,26 @@ export class NoForgivenessEngine {
     }
   }
 
+  private drawBloodDecals(ctx: CanvasRenderingContext2D): void {
+    for (const d of this.bloodDecals) {
+      ctx.fillStyle = `rgba(110, 8, 16, ${d.alpha})`;
+      ctx.fillRect(d.x, d.y, d.w, d.h);
+      ctx.fillStyle = `rgba(165, 22, 30, ${d.alpha * 0.55})`;
+      ctx.fillRect(d.x + 2, d.y, d.w * 0.6, 2);
+    }
+  }
+
+  private drawBloodDrops(ctx: CanvasRenderingContext2D): void {
+    for (const d of this.bloodDrops) {
+      ctx.globalAlpha = Math.max(0, d.life / d.maxLife);
+      ctx.fillStyle = d.color;
+      ctx.fillRect(d.x - d.size * 0.5, d.y - d.size * 0.5, d.size, d.size);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   private drawEnemies(ctx: CanvasRenderingContext2D): void {
-    const spriteIndex: Record<NfEnemyKind, number> = {
+    const legacyIndex: Record<NfEnemyKind, number> = {
       hollow_patient: 0,
       left_behind: 1,
       prisoner: 2,
@@ -1955,52 +2288,130 @@ export class NoForgivenessEngine {
       drowned: 5,
       remembered: 6,
     };
+    const stalkers = this.sprites.nfEnemiesStalkers;
+    const heavy = this.sprites.nfEnemiesHeavy;
+
     for (const e of this.enemies) {
       if (e.dead) continue;
-      const idx = e.kind === 'hollow_patient' && !e.frozen && Math.abs(this.px - e.x) < 160
-        ? 7
-        : spriteIndex[e.kind];
-      const frame = this.sprites.nfEnemies[idx];
+
+      // Pick crisp 4-frame animated cohesive monster sheet matching the hero art style!
+      let frame: ExtractedFrame | undefined;
+      let baseDh = e.h + 24;
+      const walkStep = Math.floor(this.time * 7) % 2;
+
+      if (e.kind === 'hollow_patient' && stalkers.length >= 4) {
+        // Row 0: Hollow Butcher (0=idle, 1=stalk, 2=cleaver raise, 3=bloody lunge arc)
+        const idx = e.lungeTimer > 0 ? 3 : e.windupTimer > 0 ? 2 : e.frozen ? 0 : walkStep;
+        frame = stalkers[idx];
+        baseDh = 92;
+      } else if (e.kind === 'left_behind' && stalkers.length >= 8) {
+        // Row 1: Pale Shrieker Wraith (4=hoverA, 5=hoverB, 6=shriek windup, 7=crimson rake)
+        const idx = e.lungeTimer > 0 ? 7 : e.windupTimer > 0 ? 6 : 4 + walkStep;
+        frame = stalkers[idx];
+        baseDh = 88;
+      } else if ((e.kind === 'prisoner' || e.kind === 'furnace') && heavy.length >= 4) {
+        // Row 0: Iron Executioner Brute (0=idle, 1=march, 2=axe raise, 3=crimson slam arc)
+        const idx = e.lungeTimer > 0 ? 3 : e.windupTimer > 0 ? 2 : walkStep;
+        frame = heavy[idx];
+        baseDh = 104;
+      } else if (heavy.length >= 8) {
+        // Row 1: Blood Hound Crawler (4=stalk, 5=bound, 6=gather, 7=leaping bite)
+        const idx = e.lungeTimer > 0 ? 7 : e.windupTimer > 0 ? 6 : 4 + walkStep;
+        frame = heavy[idx];
+        baseDh = 68;
+      } else {
+        frame = this.sprites.nfEnemies[legacyIndex[e.kind]];
+      }
+
       ctx.save();
       ctx.globalAlpha = e.vanishAlpha;
       // Ground contact shadow
-      ctx.fillStyle = 'rgba(0,0,0,0.44)';
+      ctx.fillStyle = 'rgba(0,0,0,0.48)';
       ctx.beginPath();
-      ctx.ellipse(e.x + e.w / 2, e.y + e.h + 1, e.w * 0.55, 4.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(e.x + e.w / 2, e.y + e.h + 1, e.w * 0.62, 5, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.translate(e.x + e.w / 2, e.y + e.h);
       ctx.scale(e.facing, 1);
       if (frame && frame.w > 4) {
         const useCanvas = e.hitFlash > 0 && frame.flashCanvas ? frame.flashCanvas : frame.canvas;
-        const dh = e.h + 18;
-        const dw = (frame.w / frame.h) * dh;
+        const dw = (frame.w / frame.h) * baseDh;
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(useCanvas, -dw / 2, -dh, dw, dh);
+        ctx.drawImage(useCanvas, -dw / 2, -baseDh, dw, baseDh);
       } else {
         ctx.fillStyle = e.hitFlash > 0 ? '#f0ece0' : '#4a4a50';
         ctx.fillRect(-e.w / 2, -e.h, e.w, e.h);
       }
       ctx.restore();
+
+      // Tiny overhead crimson HP bar when injured
+      if (e.hp < e.maxHp) {
+        const bw = 42;
+        const bx = e.x + e.w / 2 - bw / 2;
+        const by = e.y - 26;
+        ctx.fillStyle = 'rgba(10, 6, 8, 0.85)';
+        ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
+        ctx.fillStyle = '#c4242c';
+        ctx.fillRect(bx, by, Math.max(0, bw * (e.hp / e.maxHp)), 4);
+      }
     }
   }
 
   private drawBoss(ctx: CanvasRenderingContext2D): void {
     const b = this.boss;
     if (!b || b.dead) return;
-    let frameIdx = 6;
-    if (b.def.id === 'the_abandoned') frameIdx = b.isAttacking ? 1 : 0;
-    else if (b.def.id === 'the_keeper') frameIdx = b.isAttacking ? 3 : 2;
-    else if (b.def.id === 'the_consequence') frameIdx = b.isAttacking ? 5 : 4;
-    else if (b.def.id === 'echo_despair') frameIdx = b.isAttacking ? 7 : 6;
-    else if (b.def.id === 'the_final_judge') frameIdx = b.isAttacking ? 7 : 6;
 
-    const frame = this.sprites.nfBosses[frameIdx];
+    // Pick cohesive 4-frame dark-fantasy boss sheet (idle, walk, windup, crimson cleave)
+    let frame: ExtractedFrame | undefined;
+    const motionIdx = b.isAttacking ? (b.attackTimer > 0.25 ? 2 : 3) : Math.floor(this.time * 4.5) % 2;
+    const wardens = this.sprites.nfBossesWardens;
+    const sovereigns = this.sprites.nfBossesSovereigns;
+
+    if (b.def.id === 'the_abandoned' && wardens.length >= 4) {
+      frame = wardens[motionIdx];
+    } else if (b.def.id === 'the_keeper' && wardens.length >= 8) {
+      frame = wardens[4 + motionIdx];
+    } else if (b.def.id === 'the_consequence' && sovereigns.length >= 4) {
+      frame = sovereigns[motionIdx];
+    } else if (b.def.id === 'the_final_judge' && sovereigns.length >= 8) {
+      frame = sovereigns[4 + motionIdx];
+    } else {
+      let frameIdx = 6;
+      if (b.def.id === 'the_abandoned') frameIdx = b.isAttacking ? 1 : 0;
+      else if (b.def.id === 'the_keeper') frameIdx = b.isAttacking ? 3 : 2;
+      else if (b.def.id === 'the_consequence') frameIdx = b.isAttacking ? 5 : 4;
+      frame = this.sprites.nfBosses[frameIdx];
+    }
+
     ctx.save();
+    // Menacing crimson shadow pool under boss
+    ctx.fillStyle = 'rgba(0,0,0,0.52)';
+    ctx.beginPath();
+    ctx.ellipse(b.x + b.w / 2, b.y + b.h + 2, 46, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Attack telegraph crimson aura
+    if (b.isAttacking && b.attackTimer > 0.25) {
+      const aura = ctx.createRadialGradient(
+        b.x + b.w / 2,
+        b.y + b.h * 0.45,
+        12,
+        b.x + b.w / 2,
+        b.y + b.h * 0.45,
+        118
+      );
+      aura.addColorStop(0, 'rgba(220, 42, 48, 0.36)');
+      aura.addColorStop(1, 'rgba(220, 42, 48, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(b.x + b.w / 2, b.y + b.h * 0.45, 118, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     ctx.translate(b.x + b.w / 2, b.y + b.h);
     ctx.scale(b.facing, 1);
     if (frame && frame.w > 4) {
       const useCanvas = b.hitFlash > 0 && frame.flashCanvas ? frame.flashCanvas : frame.canvas;
-      const dh = b.def.id === 'the_final_judge' ? 182 : 148;
+      const dh = b.def.id === 'the_final_judge' ? 196 : 162;
       const dw = (frame.w / frame.h) * dh;
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(useCanvas, -dw / 2, -dh, dw, dh);
@@ -2015,16 +2426,22 @@ export class NoForgivenessEngine {
     if (this.invulnTimer > 0 && Math.floor(this.invulnTimer * 18) % 2 === 0) return;
     const psych = PSYCH_PROFILES[this.stage.psychStage];
     const moving = Math.abs(this.pvx) > 12 && this.onGround;
+    const loco = this.sprites.heroV2Locomotion;
+    const acts = this.sprites.heroV2Actions;
     let frame: ExtractedFrame | undefined;
     if (this.attackTimer > 0) {
-      frame = this.sprites.hero[7];
+      frame = acts[6] ?? this.sprites.hero[7];
     } else if (!this.onGround) {
-      frame = this.pvy < 0 ? this.sprites.hero[4] : this.sprites.hero[5];
+      frame = this.pvy < 0 ? (acts[2] ?? this.sprites.hero[4]) : (acts[3] ?? this.sprites.hero[5]);
     } else if (moving) {
-      const walkFrames = this.sprites.heroWalk.length >= 2 ? this.sprites.heroWalk : [this.sprites.hero[1], this.sprites.hero[2]];
-      frame = walkFrames[Math.floor(this.time * 10) % walkFrames.length];
+      if (loco.length >= 4) {
+        frame = loco[Math.floor(this.time * 9) % 4];
+      } else {
+        const walkFrames = this.sprites.heroWalk.length >= 2 ? this.sprites.heroWalk : [this.sprites.hero[1], this.sprites.hero[2]];
+        frame = walkFrames[Math.floor(this.time * 10) % walkFrames.length];
+      }
     } else {
-      frame = this.sprites.hero[0];
+      frame = acts[1] ?? acts[0] ?? this.sprites.hero[0];
     }
 
     ctx.save();
@@ -2064,15 +2481,47 @@ export class NoForgivenessEngine {
       ctx.fillRect(-12, -44, 24, 44);
     }
 
-    // Crisp weapon slash arc
+    // Crisp weapon slash arc (gold-crimson when Counter Ready!)
     if (this.attackTimer > 0.08) {
-      ctx.strokeStyle = '#dfd8ca';
+      ctx.strokeStyle = this.counterReadyTimer > 0 ? '#f7d87a' : '#dfd8ca';
+      ctx.lineWidth = this.counterReadyTimer > 0 ? 6 : 4;
+      ctx.beginPath();
+      ctx.arc(20, -28, this.counterReadyTimer > 0 ? 44 : 34, -0.95, 0.95);
+      ctx.stroke();
+    }
+
+    // Parry stance shield crescent
+    if (this.parryTimer > 0) {
+      ctx.strokeStyle = 'rgba(245, 212, 122, 0.92)';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(20, -28, 34, -0.9, 0.9);
+      ctx.arc(16, -30, 30, -1.1, 1.1);
       ctx.stroke();
     }
     ctx.restore();
+
+    // Expanding parry/perfect-dodge counter ring & floating text
+    if (this.parryRingTimer > 0) {
+      const p = 1 - this.parryRingTimer / 0.42;
+      ctx.save();
+      ctx.strokeStyle = `rgba(245, 212, 122, ${Math.max(0, 0.9 * (1 - p))})`;
+      ctx.lineWidth = 4 * (1 - p * 0.5);
+      ctx.beginPath();
+      ctx.arc(this.px + this.pw / 2, this.py + this.ph * 0.45, 18 + p * 84, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (this.counterText) {
+      ctx.save();
+      ctx.font = 'bold 18px "Cinzel", "Cairo", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.globalAlpha = Math.max(0, Math.min(1, this.counterText.life * 2));
+      ctx.fillStyle = '#080608';
+      ctx.fillText(this.counterText.text, this.counterText.x + 1, this.counterText.y + 1);
+      ctx.fillStyle = this.counterText.color;
+      ctx.fillText(this.counterText.text, this.counterText.x, this.counterText.y);
+      ctx.restore();
+    }
   }
 
   private drawProjectiles(ctx: CanvasRenderingContext2D): void {
@@ -2111,13 +2560,14 @@ export class NoForgivenessEngine {
     const lang = this.settings.language;
     const near = this.phase === 'playing' ? this.findNearbyInteract() : null;
     let promptHint: NfSnapshot['promptHint'] = null;
+    const glyphs = getInputGlyphs(this.inputDevice);
     if (near) {
       if (near.type === 'log') {
         const log = near.item as AudioLogDef;
-        promptHint = { label: lang === 'ar' ? log.titleAr : log.titleEn, key: 'E' };
+        promptHint = { label: lang === 'ar' ? log.titleAr : log.titleEn, key: glyphs.interact };
       } else {
         const it = near.item as NfStageDef['interactables'][number];
-        promptHint = { label: lang === 'ar' ? it.labelAr : it.labelEn, key: 'E' };
+        promptHint = { label: lang === 'ar' ? it.labelAr : it.labelEn, key: glyphs.interact };
       }
     }
 
@@ -2155,6 +2605,7 @@ export class NoForgivenessEngine {
       activeScene: this.activeScene ? { ...this.activeScene } : null,
       activeAudioLog: this.activeAudioLog,
       collectedLogsCount: collectedLogs,
+      collectedAudioLogIds: [...this.save.collectedAudioLogs],
       totalLogsCount: totalLogs,
       flashQuote: this.flashQuote,
       openingLines,
@@ -2167,6 +2618,9 @@ export class NoForgivenessEngine {
       isElevatorMessage: this.elevatorMsg,
       puzzleHint: this.puzzleHint,
       controllerConnected: this.controllerConnected,
+      inputDevice: this.inputDevice,
+      counterReady: this.counterReadyTimer > 0,
+      parryActive: this.parryTimer > 0,
     });
   }
 

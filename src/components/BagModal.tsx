@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Flame, Heart, Lock, Sparkles, Sword, BookOpen, Package } from 'lucide-react';
+import { Flame, Heart, Lock, Sparkles, Sword, BookOpen, Package, Skull } from 'lucide-react';
 import { ALL_MEMORIES } from '../game/levels';
 import { UI_STRINGS } from '../game/localization';
 import { SOUL_REWARD_CONFIG } from '../game/physics';
 import { getSpritePack, onSpritePackReady } from '../game/spriteImages';
+import { BESTIARY_ENTRIES, isBestiaryEntryUnlocked } from '../game/systems/bestiary';
 import { WEAPONS, WEAPON_ORDER } from '../game/weapons';
 import type { HudSnapshot, Language, WeaponId } from '../game/types';
 import { MemoriesPuzzleBoard } from './MemoriesBoard';
+import { BestiarySprite } from './BestiarySprite';
 import { ModalShell, OverlayButton } from './Overlays';
 
 export const BagModal: React.FC<{
@@ -18,7 +20,7 @@ export const BagModal: React.FC<{
 }> = ({ hud, lang, onSelectWeapon, onMend, onClose }) => {
   const ui = UI_STRINGS[lang];
   const isRtl = lang === 'ar';
-  const [tab, setTab] = useState<'weapons' | 'memories' | 'items'>('weapons');
+  const [tab, setTab] = useState<'weapons' | 'memories' | 'items' | 'bestiary'>('weapons');
   const [weaponUrls, setWeaponUrls] = useState<Partial<Record<WeaponId, string>>>(
     () => ({ ...getSpritePack().weaponIconUrls })
   );
@@ -29,7 +31,11 @@ export const BagModal: React.FC<{
     });
   }, []);
 
-  const tabs: { id: 'weapons' | 'memories' | 'items'; label: string; count?: string; icon: React.ReactNode }[] = [
+  const unlockedBestiaryCount = BESTIARY_ENTRIES.filter((entry) =>
+    isBestiaryEntryUnlocked(entry, hud.encounteredEnemies, hud.defeatedBosses)
+  ).length;
+
+  const tabs: { id: 'weapons' | 'memories' | 'items' | 'bestiary'; label: string; count?: string; icon: React.ReactNode }[] = [
     {
       id: 'weapons',
       label: ui.bagWeaponsTab,
@@ -46,6 +52,12 @@ export const BagModal: React.FC<{
       id: 'items',
       label: ui.bagItemsTab,
       icon: <Package className="w-3.5 h-3.5" />,
+    },
+    {
+      id: 'bestiary',
+      label: ui.bagBestiaryTab,
+      count: `${unlockedBestiaryCount}/${BESTIARY_ENTRIES.length}`,
+      icon: <Skull className="w-3.5 h-3.5" />,
     },
   ];
 
@@ -234,6 +246,84 @@ export const BagModal: React.FC<{
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Tab 4: Bestiary Encyclopedia */}
+      {tab === 'bestiary' && (
+        <div className="space-y-4 mb-4">
+          {(['enemy', 'boss'] as const).map((group) => {
+            const entries = BESTIARY_ENTRIES.filter((e) => e.category === group);
+            return (
+              <div key={group}>
+                <div className="text-[11px] font-display-auto tracking-[0.14em] text-[#c9b99b] mb-2">
+                  {group === 'enemy' ? ui.bestiaryEnemiesGroup : ui.bestiaryBossesGroup}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {entries.map((entry) => {
+                    const unlocked = isBestiaryEntryUnlocked(
+                      entry,
+                      hud.encounteredEnemies,
+                      hud.defeatedBosses
+                    );
+                    const defeatedCount =
+                      group === 'boss'
+                        ? hud.defeatedBosses.includes(entry.id as HudSnapshot['defeatedBosses'][number])
+                          ? 1
+                          : 0
+                        : hud.defeatedEnemyCounts[entry.id] ?? 0;
+                    return (
+                      <div
+                        key={entry.id}
+                        className={`p-3 border transition-colors ${
+                          unlocked
+                            ? group === 'boss'
+                              ? 'border-[#d6b77f]/30 bg-[#15141a]'
+                              : 'border-[#d6cfc2]/20 bg-[#12151c]'
+                            : 'border-[#d6cfc2]/10 bg-[#0d0f14] opacity-60'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <BestiarySprite id={entry.id} category={entry.category} unlocked={unlocked} />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="font-display-auto text-sm text-[#ece6da] truncate">
+                                  {unlocked ? (isRtl ? entry.nameAr : entry.nameEn) : ui.undiscoveredLabel}
+                                </div>
+                                <div className="text-[10px] text-[#9b958b] mt-0.5 leading-snug">
+                                  {unlocked
+                                    ? `${isRtl ? entry.roleAr : entry.roleEn} · ${isRtl ? entry.regionAr : entry.regionEn}`
+                                    : ui.bestiaryLockedHint}
+                                </div>
+                              </div>
+                              {!unlocked && <Lock className="w-3.5 h-3.5 text-[#78746d] shrink-0 mt-0.5" />}
+                            </div>
+                          </div>
+                        </div>
+
+                        {unlocked && (
+                          <>
+                            <p className="text-[10.5px] text-[#bdb7ac] mt-2 leading-relaxed">
+                              {isRtl ? entry.loreAr : entry.loreEn}
+                            </p>
+                            <p className="text-[10px] text-[#9ec4e6] mt-1.5 leading-snug">
+                              {ui.bestiaryTacticLabel}: {isRtl ? entry.tacticAr : entry.tacticEn}
+                            </p>
+                            <div className="flex items-center gap-3 text-[10px] font-mono tabular-nums text-[#cfc9be] mt-2 pt-2 border-t border-[#d6cfc2]/10">
+                              <span>{ui.bestiaryHpLabel} {entry.hp}</span>
+                              <span>{ui.bestiaryDmgLabel} {entry.damage}</span>
+                              <span>{ui.bestiaryDefeatedLabel} {defeatedCount}</span>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 

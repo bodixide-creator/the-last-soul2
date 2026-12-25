@@ -3,6 +3,7 @@ import { Gamepad2, Trash2 } from 'lucide-react';
 import { ALL_MEMORIES } from '../game/levels';
 import { UI_STRINGS } from '../game/localization';
 import { formatPlaytime } from '../game/physics';
+import { ALL_CHESTS } from '../game/systems/chests';
 import {
   DEFAULT_BINDINGS,
   DEFAULT_GAMEPAD_BINDINGS,
@@ -65,6 +66,7 @@ export const TitleMenu: React.FC<{
   canContinue: boolean;
   controllerConnected?: boolean;
   isPlayStationController?: boolean;
+  part1Unlocked?: boolean;
   noForgivenessUnlocked?: boolean;
   onChangeLanguage?: (next: Language) => void;
   onContinue: () => void;
@@ -73,12 +75,15 @@ export const TitleMenu: React.FC<{
   onOpenSettings: () => void;
   onOpenCredits: () => void;
   onQuit: () => void;
+  onOpenWayBack?: () => void;
+  onOpenJourney?: () => void;
   onOpenNoForgiveness?: () => void;
 }> = ({
   lang,
   canContinue,
   controllerConnected = false,
   isPlayStationController = false,
+  part1Unlocked = false,
   noForgivenessUnlocked = false,
   onChangeLanguage,
   onContinue,
@@ -87,6 +92,8 @@ export const TitleMenu: React.FC<{
   onOpenSettings,
   onOpenCredits,
   onQuit,
+  onOpenWayBack,
+  onOpenJourney,
   onOpenNoForgiveness,
 }) => {
   const ui = UI_STRINGS[lang];
@@ -94,15 +101,32 @@ export const TitleMenu: React.FC<{
   const latestSave = canContinue ? getMostRecentSave() : null;
 
   const menuItems = [
-    { label: ui.continueGame, onClick: onContinue, disabled: !canContinue, start: canContinue, secret: false },
-    { label: ui.newGame, onClick: onNewGame, disabled: false, start: !canContinue, secret: false },
-    { label: ui.loadGame, onClick: onOpenLoad, disabled: false, start: false, secret: false },
-    { label: ui.settings, onClick: onOpenSettings, disabled: false, start: false, secret: false },
-    { label: ui.credits, onClick: onOpenCredits, disabled: false, start: false, secret: false },
-    ...(noForgivenessUnlocked && onOpenNoForgiveness
-      ? [{ label: 'NO FORGIVENESS', onClick: onOpenNoForgiveness, disabled: false, start: false, secret: true }]
+    { label: ui.continueGame, onClick: onContinue, disabled: !canContinue, start: canContinue, secret: false, testId: undefined as string | undefined },
+    { label: ui.newGame, onClick: onNewGame, disabled: false, start: !canContinue, secret: false, testId: undefined as string | undefined },
+    { label: ui.loadGame, onClick: onOpenLoad, disabled: false, start: false, secret: false, testId: undefined as string | undefined },
+    ...(onOpenJourney
+      ? [{ label: ui.chaptersTitle, onClick: onOpenJourney, disabled: false, start: false, secret: false, testId: 'journey-menu-btn' as string | undefined }]
       : []),
-    { label: ui.quit, onClick: onQuit, disabled: false, start: false, secret: false },
+    ...(onOpenWayBack
+      ? [{
+          label: part1Unlocked
+            ? ui.wayBack
+            : isRtl
+            ? `${ui.wayBack} · 🔒`
+            : `${ui.wayBack} · Locked`,
+          onClick: onOpenWayBack,
+          disabled: !part1Unlocked,
+          start: false,
+          secret: false,
+          testId: 'wayback-menu-btn' as string | undefined,
+        }]
+      : []),
+    { label: ui.settings, onClick: onOpenSettings, disabled: false, start: false, secret: false, testId: undefined as string | undefined },
+    { label: ui.credits, onClick: onOpenCredits, disabled: false, start: false, secret: false, testId: undefined as string | undefined },
+    ...(noForgivenessUnlocked && onOpenNoForgiveness
+      ? [{ label: 'NO FORGIVENESS', onClick: onOpenNoForgiveness, disabled: false, start: false, secret: true, testId: 'nf-menu-btn' as string | undefined }]
+      : []),
+    { label: ui.quit, onClick: onQuit, disabled: false, start: false, secret: false, testId: undefined as string | undefined },
   ];
 
   const footerHint = controllerConnected
@@ -302,7 +326,7 @@ export const TitleMenu: React.FC<{
               key={item.label}
               type="button"
               data-start={item.start ? 'true' : undefined}
-              data-testid={item.secret ? 'nf-menu-btn' : undefined}
+              data-testid={item.testId}
               disabled={item.disabled}
               onClick={item.onClick}
               className={`title-menu-btn w-full min-h-[44px] px-4 py-2 text-sm lg:text-[15px] tracking-[0.12em] disabled:text-[#5d5b56] disabled:cursor-not-allowed cursor-pointer flex items-center gap-3 whitespace-nowrap ${
@@ -363,10 +387,9 @@ export const ModalShell: React.FC<{
     <div
       data-menu-scope="true"
       data-rebinding={rebinding ? 'true' : undefined}
-      className={`w-full ${maxWidth} border border-[#d6cfc2]/22 p-4 lg:p-6 max-h-[92vh] overflow-y-auto animate-subtle-in`}
-      style={{ backgroundColor: '#0e1015' }}
+      className={`soul-frame w-full ${maxWidth} p-4 lg:p-6 max-h-[92vh] overflow-y-auto animate-subtle-in`}
     >
-      <h2 className="font-display-auto text-base lg:text-xl tracking-[0.14em] text-[#ebe6dc] mb-3.5 lg:mb-5 pb-2 lg:pb-3 border-b border-[#d6cfc2]/12">
+      <h2 className="soul-frame-header font-display-auto text-base lg:text-xl tracking-[0.14em] text-[#ebe6dc] mb-3.5 lg:mb-5 pb-2 lg:pb-3">
         {title}
       </h2>
       {children}
@@ -376,11 +399,12 @@ export const ModalShell: React.FC<{
 
 export const SaveSlotsModal: React.FC<{
   lang: Language;
-  mode: 'load' | 'save';
+  mode: 'load' | 'save' | 'new';
   onClose: () => void;
   onLoadSlot: (slot: number) => void;
   onSaveSlot: (slot: number) => void;
-}> = ({ lang, mode, onClose, onLoadSlot, onSaveSlot }) => {
+  onStartNewSlot?: (slot: number, occupied: boolean) => void;
+}> = ({ lang, mode, onClose, onLoadSlot, onSaveSlot, onStartNewSlot }) => {
   const ui = UI_STRINGS[lang];
   const [slots, setSlots] = useState<(SaveSlotData | null)[]>(() => loadAllSaveSlots());
 
@@ -389,8 +413,15 @@ export const SaveSlotsModal: React.FC<{
     setSlots(loadAllSaveSlots());
   };
 
+  const title =
+    mode === 'save'
+      ? ui.saveGame
+      : mode === 'new'
+      ? ui.chooseSlotTitle
+      : ui.loadGame;
+
   return (
-    <ModalShell title={mode === 'save' ? ui.saveGame : ui.loadGame} lang={lang} maxWidth="max-w-2xl">
+    <ModalShell title={title} lang={lang} maxWidth="max-w-2xl">
       <div className="space-y-3 mb-6">
         {slots.map((data, idx) => (
           <div
@@ -425,9 +456,16 @@ export const SaveSlotsModal: React.FC<{
                 )}
               </div>
               {data && (
-                <div className="text-xs text-[#949088] mt-1 font-mono tabular-nums">
-                  {ui.playtime} {formatPlaytime(data.playtimeSeconds)} · {new Date(data.savedAt).toLocaleDateString()}
-                </div>
+                <>
+                  <div className="text-xs text-[#949088] mt-1 font-mono tabular-nums">
+                    {ui.playtime} {formatPlaytime(data.playtimeSeconds)} · {new Date(data.savedAt).toLocaleDateString()}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] font-mono tabular-nums text-[#bdb5a5] mt-1.5">
+                    <span>{ui.bossesSilencedLabel}: {data.defeatedBosses?.length ?? 0}/6</span>
+                    <span>{ui.chestsLabel}: {data.openedChests?.length ?? 0}/{ALL_CHESTS.length}</span>
+                    <span>{ui.bestiaryLabel}: {new Set([...(data.encounteredEnemies ?? []), ...(data.defeatedBosses ?? [])]).size}/11</span>
+                  </div>
+                </>
               )}
             </div>
 
@@ -441,6 +479,13 @@ export const SaveSlotsModal: React.FC<{
                   }}
                 >
                   {ui.saveGame}
+                </OverlayButton>
+              ) : mode === 'new' ? (
+                <OverlayButton
+                  primary={!data}
+                  onClick={() => onStartNewSlot?.(idx, Boolean(data))}
+                >
+                  {ui.startHere}
                 </OverlayButton>
               ) : (
                 <OverlayButton

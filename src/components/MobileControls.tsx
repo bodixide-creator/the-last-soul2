@@ -9,7 +9,7 @@ interface MobileControlsProps {
   lang: Language;
   setting: 'auto' | 'on' | 'off';
   layout?: TouchLayout;
-  onMove: (dir: -1 | 0 | 1, downHeld: boolean) => void;
+  onMove: (dir: -1 | 0 | 1, downHeld: boolean, upHeld?: boolean) => void;
   onAction: (action: 'jump' | 'attack' | 'heavy' | 'interact' | 'mend') => void;
   onReleaseJump: () => void;
 }
@@ -18,6 +18,16 @@ function detectTouchDevice(): boolean {
   if (typeof window === 'undefined') return false;
   const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
   return coarse || navigator.maxTouchPoints > 0;
+}
+
+function hapticTap(ms = 10): void {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(ms);
+    }
+  } catch {
+    // Ignore unsupported vibration environments
+  }
 }
 
 export const MobileControls: React.FC<MobileControlsProps> = ({
@@ -66,7 +76,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     if (hud.mode !== 'playing') {
       pointerIdRef.current = null;
       setThumb({ x: 0, y: 0, active: false });
-      onMove(0, false);
+      onMove(0, false, false);
     }
   }, [hud.mode, onMove]);
 
@@ -125,7 +135,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     const normX = dx / maxR;
     const normY = dy / maxR;
     const dir: -1 | 0 | 1 = normX < -0.22 ? -1 : normX > 0.22 ? 1 : 0;
-    onMove(dir, normY > 0.58);
+    onMove(dir, normY > 0.58, normY < -0.45);
   };
 
   const handleStickDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -147,7 +157,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     e.preventDefault();
     pointerIdRef.current = null;
     setThumb({ x: 0, y: 0, active: false });
-    onMove(0, false);
+    onMove(0, false, false);
   };
 
   const showContextualInteract = hud.mode === 'dialogue' || hud.promptHint !== null;
@@ -237,11 +247,12 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           onPointerDown={(e) => {
             e.preventDefault();
             e.stopPropagation();
+            hapticTap(10);
             onAction('interact');
           }}
           data-testid="mobile-interact-btn"
           aria-label={hud.mode === 'dialogue' ? 'Continue dialogue' : hud.promptHint?.text || 'Interact'}
-          className="fixed pointer-events-auto touch-none h-11 px-3.5 rounded-full border flex items-center gap-1.5 text-xs text-[#f2ece0] active:brightness-125 transition-[filter] animate-subtle-in whitespace-nowrap"
+          className="fixed pointer-events-auto touch-none h-11 px-3.5 rounded-full border flex items-center gap-1.5 text-xs text-[#f2ece0] active:brightness-125 active:scale-95 transition-[filter,transform] animate-subtle-in whitespace-nowrap"
           style={{
             ...slotTransform('interact'),
             backgroundColor: isFireHint
@@ -273,10 +284,11 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           onPointerDown={(e) => {
             e.preventDefault();
             e.stopPropagation();
+            hapticTap(16);
             onAction('heavy');
           }}
           aria-label="Heavy Attack"
-          className="fixed pointer-events-auto touch-none w-11 h-11 rounded-full border flex items-center justify-center text-[#ecd6b0] active:brightness-125 transition-[filter]"
+          className="fixed pointer-events-auto touch-none w-11 h-11 rounded-full border flex items-center justify-center text-[#ecd6b0] active:brightness-125 active:scale-95 transition-[filter,transform]"
           style={{
             ...slotTransform('heavy'),
             backgroundColor: 'rgba(18, 20, 28, 0.24)',
@@ -293,11 +305,12 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           onPointerDown={(e) => {
             e.preventDefault();
             e.stopPropagation();
+            hapticTap(12);
             onAction('attack');
           }}
           aria-label="Attack"
           data-testid="mobile-attack-btn"
-          className="fixed pointer-events-auto touch-none w-14 h-14 rounded-full border flex items-center justify-center text-[#f2ece0] active:brightness-125 transition-[filter]"
+          className="fixed pointer-events-auto touch-none w-14 h-14 rounded-full border flex items-center justify-center text-[#f2ece0] active:brightness-125 active:scale-95 transition-[filter,transform]"
           style={{
             ...slotTransform('attack'),
             backgroundColor: 'rgba(26, 22, 28, 0.3)',
@@ -314,6 +327,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           onPointerDown={(e) => {
             e.preventDefault();
             e.stopPropagation();
+            hapticTap(8);
             onAction('jump');
           }}
           onPointerUp={(e) => {
@@ -323,7 +337,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           onPointerCancel={() => onReleaseJump()}
           aria-label="Jump"
           data-testid="mobile-jump-btn"
-          className="fixed pointer-events-auto touch-none w-14 h-14 rounded-full border flex items-center justify-center text-[#e8f0fa] active:brightness-125 transition-[filter]"
+          className="fixed pointer-events-auto touch-none w-14 h-14 rounded-full border flex items-center justify-center text-[#e8f0fa] active:brightness-125 active:scale-95 transition-[filter,transform]"
           style={{
             ...slotTransform('jump'),
             backgroundColor: 'rgba(18, 24, 34, 0.3)',

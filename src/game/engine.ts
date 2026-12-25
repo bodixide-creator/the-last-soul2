@@ -2,6 +2,7 @@ import { AudioSystem, type AmbientKind, type MusicThemeId } from './audio';
 import { CUTSCENES } from './cutscenes';
 import { AREAS, BACKDROP_PATHS, TOTAL_MEMORIES_COUNT } from './levels';
 import { DIALOGUES, UI_STRINGS } from './localization';
+import { ENEMY_PROFILES } from './enemyData';
 import {
   PLAYER_PHYSICS,
   SOUL_REWARD_CONFIG,
@@ -32,18 +33,57 @@ import {
 import {
   drawBoss,
   drawCheckpointLantern,
+  drawElevator,
   drawEnemy,
   drawGhost,
   drawHero,
+  drawLadder,
   drawMemoryCollectible,
   drawObstacle,
   drawProjectileSprite,
   drawProp,
   drawPuzzleNode,
   drawSoulOrb,
+  drawStoryProp,
   drawWeaponPickup,
   type ObstacleRenderState,
 } from './sprites';
+import {
+  DOOR_THEMES,
+  createDoorTransition,
+  stepDoorTransition,
+  type DoorTransitionState,
+} from './doors';
+import {
+  STORY_EVENTS_BY_AREA,
+  findStoryPropInteraction,
+  isSafeZoneTrigger,
+  isStoryPropUnlocked,
+  type StoryPropDef,
+} from './storyEvents';
+import {
+  renderBiomeDepthLayers,
+  renderBiomeForeground,
+} from './worldAtmosphere';
+import {
+  CHESTS_BY_AREA,
+  drawChest,
+  findNearbyChest,
+  type ChestDef,
+} from './systems/chests';
+import { BESTIARY_ENTRIES } from './systems/bestiary';
+import { markPart1Cleared } from './systems/achievements';
+import { SharedGamepadPoller } from './systems/gamepad';
+import {
+  createElevatorRuntime,
+  findElevatorInteraction,
+  findLadderForPlayer,
+  getAreaElevators,
+  getAreaLadders,
+  isPlayerStandingOnElevator,
+  stepElevator,
+  stepLadderClimb,
+} from './traversal';
 import { WEAPONS } from './weapons';
 import {
   getMostRecentSave,
@@ -57,6 +97,8 @@ import type {
   AreaDef,
   AreaId,
   BossDef,
+  ElevatorRuntime,
+  LadderDef,
   BossId,
   CutsceneActorPose,
   EnemyKind,
@@ -216,6 +258,7 @@ export class GameEngine {
   private settings: GameSettings;
 
   private rafId: number | null = null;
+  private suspended = false;
   private lastTs = 0;
   private time = 0;
   private hudSyncTimer = 0;
@@ -223,6 +266,8 @@ export class GameEngine {
   private mode: GameMode = 'title';
   private areaId: AreaId = 'woods';
   private area: AreaDef = AREAS.woods;
+  private storyProps: StoryPropDef[] = [];
+  private doorTransition: DoorTransitionState | null = null;
   private backdropImages: Map<string, HTMLImageElement> = new Map();
 
   // Player state
@@ -278,6 +323,10 @@ export class GameEngine {
   private boss: BossRuntime | null = null;
   private ghosts: GhostRuntime[] = [];
   private obstacleStates: ObstacleRuntime[] = [];
+  private ladders: LadderDef[] = [];
+  private elevatorStates: ElevatorRuntime[] = [];
+  private activeLadder: LadderDef | null = null;
+  private camLookAhead = 95;
   private interactAnimTimer = 0;
   private interactAnimName: PlayerAnimState['name'] = 'interact';
   private projectiles: Projectile[] = [];
@@ -288,6 +337,8 @@ export class GameEngine {
   private weatherDrops: { x: number; y: number; speed: number; len: number }[] = [];
 
   // Progression
+  private activeSlot = 0;
+  private isLoadingSave = false;
   private checkpointX = 200;
   private checkpointY = 476;
   private activeCheckpointIds: Set<string> = new Set();
@@ -299,6 +350,11 @@ export class GameEngine {
   private activatedPuzzleNodes: Set<string> = new Set();
   private solvedGates: Set<string> = new Set();
   private leverAnimTimes: Map<string, number> = new Map();
+  private chests: ChestDef[] = [];
+  private openedChests: Set<string> = new Set();
+  private chestAnimTimes: Map<string, number> = new Map();
+  private encounteredEnemies: Set<string> = new Set();
+  private defeatedEnemyCounts: Record<string, number> = {};
   private soulsCollected = 0;
   private soulPickupCombo = 0;
   private soulComboTimer = 0;
@@ -315,6 +371,8 @@ export class GameEngine {
   private toastText: string | null = null;
   private toastTimer = 0;
   private memoryPopup: { id: string; title: string; text: string; kind?: 'photo' | 'letter' | 'object' | 'echo'; timer: number } | null = null;
+  private chestPopup: { id: string; style: 'wood' | 'iron' | 'gilded'; title: string; text: string; souls: number; healHp: number } | null = null;
+  private floatingTexts: Array<{ x: number; y: number; vy: number; text: string; color: string; life: number; maxLife: number; big?: boolean }> = [];
   private dialogue: ActiveDialogueState | null = null;
   private dialogueCharTimer = 0;
   private afterDialogueCallback: (() => void) | null = null;
@@ -355,10 +413,13 @@ export class GameEngine {
   private justPressedKeys: Set<string> = new Set();
   private mouseAttackQueued = false;
   private prevGamepadButtons: boolean[] = [];
+  private gamepadPoller = new SharedGamepadPoller();
   private padMoveDir: -1 | 0 | 1 = 0;
   private padDownHeld = false;
+  private padUpHeld = false;
   private virtualMoveDir: -1 | 0 | 1 = 0;
   private virtualDownHeld = false;
+  private virtualUpHeld = false;
   private controllerConnected = false;
   private isPlayStationController = false;
   private bagOpen = false;
@@ -548,6 +609,7 @@ export class GameEngine {
     this.mouseAttackQueued = false;
     this.virtualMoveDir = 0;
     this.virtualDownHeld = false;
+    this.virtualUpHeld = false;
   }
 
   public setBagOpen(open: boolean): void {
@@ -557,9 +619,10 @@ export class GameEngine {
     }
   }
 
-  public setVirtualMove(dir: -1 | 0 | 1, downHeld: boolean): void {
+  public setVirtualMove(dir: -1 | 0 | 1, downHeld: boolean, upHeld = false): void {
     this.virtualMoveDir = dir;
     this.virtualDownHeld = downHeld;
+    this.virtualUpHeld = upHeld;
   }
 
   public triggerVirtualAction(action: 'jump' | 'attack' | 'heavy' | 'interact' | 'mend'): void {
@@ -635,6 +698,19 @@ export class GameEngine {
       (this.mode === 'playing' || this.mode === 'paused')
     ) {
       this.onBagToggle?.();
+      return;
+    }
+
+    if (this.chestPopup) {
+      if (
+        code === 'Escape' ||
+        code === 'Enter' ||
+        code === 'Space' ||
+        code === 'KeyE' ||
+        code === this.settings.bindings.interact
+      ) {
+        this.dismissChestPopup();
+      }
       return;
     }
 
@@ -749,10 +825,21 @@ export class GameEngine {
   }
 
   // Public commands triggered by React shell
-  public startNewGame(): void {
+  public getActiveSlot(): number {
+    return this.activeSlot;
+  }
+
+  public startNewGame(slot?: number): void {
     this.audio.unlock();
     this.audio.playMenuClick(true);
     this.clearInputs();
+    if (typeof slot === 'number' && slot >= 0 && slot <= 2) {
+      this.activeSlot = slot;
+    } else {
+      const emptyIdx = [0, 1, 2].find((idx) => loadSaveSlot(idx) === null);
+      this.activeSlot = emptyIdx !== undefined ? emptyIdx : 0;
+    }
+    this.isLoadingSave = false;
     this.defeatedBosses.clear();
     this.collectedMemories.clear();
     this.triggeredEvents.clear();
@@ -760,6 +847,10 @@ export class GameEngine {
     this.activatedPuzzleNodes.clear();
     this.solvedGates.clear();
     this.leverAnimTimes.clear();
+    this.openedChests.clear();
+    this.chestAnimTimes.clear();
+    this.encounteredEnemies.clear();
+    this.defeatedEnemyCounts = {};
     this.unlockedWeapons = ['ashen_blade'];
     this.activeWeaponId = 'ashen_blade';
     this.soulsCollected = 0;
@@ -795,40 +886,94 @@ export class GameEngine {
     this.loadFromSaveData(data);
   }
 
+  public startChapter(areaId: AreaId): void {
+    this.audio.unlock();
+    this.audio.playMenuClick(true);
+    this.clearInputs();
+    const latest = getMostRecentSave();
+    if (latest) {
+      this.activeSlot = Math.max(0, Math.min(2, latest.slot));
+      this.unlockedWeapons =
+        latest.unlockedWeapons && latest.unlockedWeapons.length > 0
+          ? [...latest.unlockedWeapons]
+          : ['ashen_blade'];
+      this.activeWeaponId =
+        latest.activeWeaponId && this.unlockedWeapons.includes(latest.activeWeaponId)
+          ? latest.activeWeaponId
+          : 'ashen_blade';
+      this.openedChests = new Set(latest.openedChests ?? []);
+      this.encounteredEnemies = new Set(latest.encounteredEnemies ?? []);
+      this.defeatedEnemyCounts = { ...(latest.defeatedEnemyCounts ?? {}) };
+      this.collectedMemories = new Set(latest.collectedMemories ?? []);
+      this.defeatedBosses = new Set(latest.defeatedBosses ?? []);
+      this.soulsCollected = latest.soulsCollected ?? 0;
+    } else {
+      this.activeSlot = 0;
+      this.unlockedWeapons = ['ashen_blade'];
+      this.activeWeaponId = 'ashen_blade';
+      this.openedChests.clear();
+      this.encounteredEnemies.clear();
+      this.defeatedEnemyCounts = {};
+      this.collectedMemories.clear();
+      this.defeatedBosses.clear();
+      this.soulsCollected = 0;
+    }
+    this.chestPopup = null;
+    this.dialogue = null;
+    this.memoryPopup = null;
+    this.player.hp = this.player.maxHp;
+    this.player.ghostHp = this.player.maxHp;
+    this.player.soul = this.player.maxSoul;
+    this.player.dead = false;
+    this.startArea(areaId, false);
+    this.setMode('playing');
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
+
   private loadFromSaveData(data: SaveSlotData): void {
     this.audio.unlock();
     this.audio.playMenuClick(true);
     this.clearInputs();
-    this.defeatedBosses = new Set(data.defeatedBosses ?? []);
-    this.collectedMemories = new Set(data.collectedMemories ?? []);
-    this.triggeredEvents = new Set(data.triggeredEvents ?? []);
-    this.activatedPuzzleNodes = new Set(data.activatedPuzzleNodes ?? []);
-    this.unlockedWeapons =
-      data.unlockedWeapons && data.unlockedWeapons.length > 0
-        ? data.unlockedWeapons
-        : ['ashen_blade'];
-    this.activeWeaponId =
-      data.activeWeaponId && this.unlockedWeapons.includes(data.activeWeaponId)
-        ? data.activeWeaponId
-        : 'ashen_blade';
-    this.soulsCollected = data.soulsCollected ?? 0;
-    this.soulPickupCombo = 0;
-    this.playtimeSeconds = data.playtimeSeconds || 0;
-    this.player.hp = Math.max(25, data.hp || PLAYER_PHYSICS.maxHp);
-    this.player.maxHp = data.maxHp || PLAYER_PHYSICS.maxHp;
-    this.player.ghostHp = this.player.hp;
-    this.player.soul = data.soul ?? PLAYER_PHYSICS.maxSoul;
-    this.player.maxSoul = data.maxSoul || PLAYER_PHYSICS.maxSoul;
-    this.player.dead = false;
-    this.startArea(data.areaId, false);
-    this.recomputeSolvedGates(false);
-    const safeX = Number.isFinite(data.checkpointX) ? data.checkpointX : this.area.spawnX;
-    const safeY = Number.isFinite(data.checkpointY) ? data.checkpointY : this.area.spawnY;
-    this.player.x = safeX;
-    this.player.y = safeY;
-    this.checkpointX = safeX;
-    this.checkpointY = safeY;
-    this.setMode('playing');
+    this.activeSlot = Math.max(0, Math.min(2, Number.isInteger(data.slot) ? data.slot : 0));
+    this.isLoadingSave = true;
+    try {
+      this.defeatedBosses = new Set(data.defeatedBosses ?? []);
+      this.collectedMemories = new Set(data.collectedMemories ?? []);
+      this.triggeredEvents = new Set(data.triggeredEvents ?? []);
+      this.activatedPuzzleNodes = new Set(data.activatedPuzzleNodes ?? []);
+      this.openedChests = new Set(data.openedChests ?? []);
+      this.chestAnimTimes.clear();
+      this.encounteredEnemies = new Set(data.encounteredEnemies ?? []);
+      this.defeatedEnemyCounts = { ...(data.defeatedEnemyCounts ?? {}) };
+      this.unlockedWeapons =
+        data.unlockedWeapons && data.unlockedWeapons.length > 0
+          ? data.unlockedWeapons
+          : ['ashen_blade'];
+      this.activeWeaponId =
+        data.activeWeaponId && this.unlockedWeapons.includes(data.activeWeaponId)
+          ? data.activeWeaponId
+          : 'ashen_blade';
+      this.soulsCollected = data.soulsCollected ?? 0;
+      this.soulPickupCombo = 0;
+      this.playtimeSeconds = data.playtimeSeconds || 0;
+      this.player.hp = Math.max(25, data.hp || PLAYER_PHYSICS.maxHp);
+      this.player.maxHp = data.maxHp || PLAYER_PHYSICS.maxHp;
+      this.player.ghostHp = this.player.hp;
+      this.player.soul = data.soul ?? PLAYER_PHYSICS.maxSoul;
+      this.player.maxSoul = data.maxSoul || PLAYER_PHYSICS.maxSoul;
+      this.player.dead = false;
+      this.startArea(data.areaId, false);
+      this.recomputeSolvedGates(false);
+      const safeX = Number.isFinite(data.checkpointX) ? data.checkpointX : this.area.spawnX;
+      const safeY = Number.isFinite(data.checkpointY) ? data.checkpointY : this.area.spawnY;
+      this.player.x = safeX;
+      this.player.y = safeY;
+      this.checkpointX = safeX;
+      this.checkpointY = safeY;
+      this.setMode('playing');
+    } finally {
+      this.isLoadingSave = false;
+    }
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
@@ -846,7 +991,10 @@ export class GameEngine {
     }
   }
 
-  public saveToSlot(slot = 0, showToast = true): boolean {
+  public saveToSlot(slot = this.activeSlot, showToast = true): boolean {
+    if (this.isLoadingSave) return false;
+    const clampedSlot = Math.max(0, Math.min(2, slot));
+    this.activeSlot = clampedSlot;
     const areaId = this.areaId === 'ending' ? 'void' : this.areaId;
     const progress = calculateCampaignProgress(
       areaId,
@@ -855,7 +1003,7 @@ export class GameEngine {
       TOTAL_MEMORIES_COUNT
     );
     const data: SaveSlotData = {
-      slot,
+      slot: clampedSlot,
       areaId,
       checkpointX: this.checkpointX,
       checkpointY: this.checkpointY,
@@ -872,6 +1020,9 @@ export class GameEngine {
       activeWeaponId: this.activeWeaponId,
       activatedPuzzleNodes: Array.from(this.activatedPuzzleNodes),
       soulsCollected: this.soulsCollected,
+      openedChests: Array.from(this.openedChests),
+      encounteredEnemies: Array.from(this.encounteredEnemies),
+      defeatedEnemyCounts: { ...this.defeatedEnemyCounts },
       savedAt: new Date().toISOString(),
       thumbnail: this.captureThumbnail(),
       version: 2,
@@ -916,10 +1067,53 @@ export class GameEngine {
     this.clearInputs();
     this.dialogue = null;
     this.memoryPopup = null;
+    this.chestPopup = null;
     this.boss = null;
     this.setMode('title');
     this.audio.setTheme(isNoForgivenessUnlocked() ? 'nf_menu' : 'menu');
     this.audio.setAmbient('rain');
+  }
+
+  public setExternalMusicTheme(theme: MusicThemeId, ambient: AmbientKind = 'none'): void {
+    this.audio.unlock();
+    this.audio.setTheme(theme);
+    this.audio.setAmbient(ambient);
+  }
+
+  public setSuspended(flag: boolean): void {
+    this.suspended = flag;
+  }
+
+  public dismissChestPopup(): void {
+    if (!this.chestPopup) return;
+    this.chestPopup = null;
+    this.audio.playMenuClick(false);
+    this.pushHudSnapshot();
+  }
+
+  private recordBestiaryEncounter(id: string): void {
+    if (this.encounteredEnemies.has(id)) return;
+    this.encounteredEnemies.add(id);
+    const entry = BESTIARY_ENTRIES.find((item) => item.id === id);
+    if (entry) {
+      const ui = UI_STRINGS[this.settings.language];
+      const name = this.settings.language === 'ar' ? entry.nameAr : entry.nameEn;
+      this.showToast(`${ui.bestiaryUnlockedToast}: ${name}`);
+    }
+  }
+
+  private spawnFloatingDamage(x: number, y: number, amount: number, isBig = false, color = '#f4efe4'): void {
+    if (this.floatingTexts.length > 24) this.floatingTexts.shift();
+    this.floatingTexts.push({
+      x: x + (Math.random() - 0.5) * 18,
+      y,
+      vy: isBig ? -68 : -52,
+      text: `${Math.round(amount)}`,
+      color,
+      life: isBig ? 0.85 : 0.65,
+      maxLife: isBig ? 0.85 : 0.65,
+      big: isBig,
+    });
   }
 
   public showCredits(): void {
@@ -929,6 +1123,38 @@ export class GameEngine {
 
   public playUiSound(confirm: boolean): void {
     this.audio.playMenuClick(confirm);
+  }
+
+  public playExternalSfx(
+    kind: 'footstep' | 'footstepRun' | 'jump' | 'land' | 'pickup' | 'door' | 'dialogue' | 'chime'
+  ): void {
+    this.audio.unlock();
+    switch (kind) {
+      case 'footstep':
+        this.audio.playFootstep(false);
+        break;
+      case 'footstepRun':
+        this.audio.playFootstep(true);
+        break;
+      case 'jump':
+        this.audio.playJump(false);
+        break;
+      case 'land':
+        this.audio.playLand(false);
+        break;
+      case 'pickup':
+        this.audio.playSoulPickup(1);
+        break;
+      case 'door':
+        this.audio.playDoor();
+        break;
+      case 'dialogue':
+        this.audio.playDialogueBlip('friend');
+        break;
+      case 'chime':
+        this.audio.playCutsceneChord('hope');
+        break;
+    }
   }
 
   public advanceDialogue(): void {
@@ -1139,12 +1365,31 @@ export class GameEngine {
     this.pushHudSnapshot();
   }
 
+  private isStoryManagedEvent(eventId: string): boolean {
+    return this.storyProps.some((sp) => sp.eventId === eventId);
+  }
+
+  private getSafeZoneInput() {
+    return {
+      onGround: this.player.onGround,
+      attackTimer: this.player.attackTimer,
+      dashTimer: this.player.dashTimer,
+      hurtTimer: this.player.hurtTimer,
+      bossActive: Boolean(this.boss && this.boss.active && !this.boss.defeated),
+      playerCenterX: this.player.x + this.player.w / 2,
+      enemyXs: this.enemies.filter((e) => e.state !== 'dead').map((e) => e.x + e.w / 2),
+      hazardXs: this.hazards.map((h) => h.x + h.w / 2),
+    };
+  }
+
   private updateCutsceneTriggers(): void {
     const triggers = this.area.cutscenes;
     if (!triggers || triggers.length === 0) return;
     for (const trig of triggers) {
       if (this.triggeredEvents.has(trig.id)) continue;
-      if (this.player.x >= trig.triggerX) {
+      // T3: interact / bossDefeated cutscenes never hijack via blind triggerX tripwires
+      if (this.isStoryManagedEvent(trig.id)) continue;
+      if (this.player.x >= trig.triggerX && isSafeZoneTrigger(this.getSafeZoneInput())) {
         this.triggeredEvents.add(trig.id);
         this.startCutscene(trig.cutsceneId, () => {
           this.setMode('playing');
@@ -1175,6 +1420,9 @@ export class GameEngine {
       this.hazards = [];
       this.soulOrbs = [];
       this.interactAnimTimer = 0;
+      this.activeLadder = null;
+      this.ladders = getAreaLadders(this.areaId);
+      this.elevatorStates = getAreaElevators(this.areaId).map(createElevatorRuntime);
       this.obstacleStates = (this.area.obstacles ?? []).map((def) => ({
         def,
         x: def.x,
@@ -1191,30 +1439,21 @@ export class GameEngine {
         crumbleTimer: 0,
       }));
 
-      // Spawn enemies
+      // Spawn enemies from unified ENEMY_PROFILES
       this.enemies = this.area.enemies.map((sp) => {
-        const dims =
-          sp.kind === 'sentinel'
-            ? { w: 30, h: 62, hp: 90 }
-            : sp.kind === 'charger'
-            ? { w: 34, h: 36, hp: 56 }
-            : sp.kind === 'spitter'
-            ? { w: 28, h: 48, hp: 50 }
-            : sp.kind === 'fleer'
-            ? { w: 22, h: 36, hp: 28 }
-            : { w: 24, h: 56, hp: 62 };
+        const profile = ENEMY_PROFILES[sp.kind];
         return {
           id: sp.id,
           kind: sp.kind,
           x: sp.x,
           y: sp.y,
-          w: dims.w,
-          h: dims.h,
+          w: profile.w,
+          h: profile.h,
           vx: 0,
           vy: 0,
           facing: -1,
-          hp: dims.hp,
-          maxHp: dims.hp,
+          hp: profile.maxHp,
+          maxHp: profile.maxHp,
           patrolMinX: sp.patrolMinX,
           patrolMaxX: sp.patrolMaxX,
           state: 'patrol',
@@ -1227,21 +1466,42 @@ export class GameEngine {
         };
       });
 
-      // Ghosts
-      this.ghosts = this.area.ghosts.map((g) => ({
-        id: g.id,
-        character: g.character,
-        x: g.x,
-        y: g.y,
-        triggerX: g.triggerX,
-        dialogueId: g.dialogueId,
-        pose: g.pose ?? 'idle',
-        alpha: 0,
-        active: false,
-        fadingOut: false,
-        disappearAfter: g.disappearAfter ?? true,
-        triggered: this.triggeredEvents.has(g.id),
-      }));
+      // T3 safe story props for this area (replaces blind mid-combat/mid-jump tripwires)
+      this.storyProps = STORY_EVENTS_BY_AREA[this.areaId] ?? [];
+      // T8 openable treasure & lore chests for this area
+      this.chests = CHESTS_BY_AREA[this.areaId] ?? [];
+
+      // Ghosts (positioned squarely beside their safe story prop when managed by T3)
+      this.ghosts = this.area.ghosts.map((g) => {
+        const sp = this.storyProps.find((p) => p.eventId === g.id);
+        const isMergedRooftop =
+          this.areaId === 'rooftop' && g.id === 'ghost_mother_rooftop';
+        const isManagedInteract = Boolean(
+          (sp && sp.triggerType === 'interact') || isMergedRooftop
+        );
+        const alreadyDone =
+          isMergedRooftop
+            ? this.triggeredEvents.has('trig_scene_rooftop')
+            : this.triggeredEvents.has(g.id);
+        return {
+          id: isMergedRooftop ? 'trig_scene_rooftop' : g.id,
+          character: g.character,
+          x: isMergedRooftop
+            ? 2284
+            : sp
+            ? sp.x + (g.character === 'mother' ? 42 : 40)
+            : g.x,
+          y: isMergedRooftop ? 520 : sp ? sp.y : g.y,
+          triggerX: g.triggerX,
+          dialogueId: g.dialogueId,
+          pose: g.pose ?? 'idle',
+          alpha: isManagedInteract && !alreadyDone ? 0.62 : 0,
+          active: isManagedInteract && !alreadyDone,
+          fadingOut: false,
+          disappearAfter: isMergedRooftop ? false : (g.disappearAfter ?? true),
+          triggered: alreadyDone || isMergedRooftop,
+        };
+      });
 
       // Unlock prologue door if Mother already spoke
       const door = this.area.props.find((p) => p.kind === 'exitDoor');
@@ -1367,11 +1627,12 @@ export class GameEngine {
           },
         ];
         this.setMode('ending');
+        markPart1Cleared();
       }
 
-      // Auto-save entering main areas
-      if (areaId !== 'prologue' && areaId !== 'ending') {
-        this.saveToSlot(0, false);
+      // Auto-save entering main areas (never overwrite during save loading)
+      if (!this.isLoadingSave && areaId !== 'prologue' && areaId !== 'ending') {
+        this.saveToSlot(this.activeSlot, false);
       }
 
       this.pushHudSnapshot();
@@ -1467,11 +1728,12 @@ export class GameEngine {
   private loop(ts: number): void {
     const rawDt = (ts - this.lastTs) / 1000;
     this.lastTs = ts;
-    const dt = clampDt(rawDt);
-
-    this.time += dt;
-    this.update(dt);
-    this.render();
+    if (!this.suspended) {
+      const dt = clampDt(rawDt);
+      this.time += dt;
+      this.update(dt);
+      this.render();
+    }
 
     this.rafId = requestAnimationFrame((nextTs) => this.loop(nextTs));
   }
@@ -1513,6 +1775,18 @@ export class GameEngine {
       p.vy += p.gravity * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
+    }
+
+    // Floating combat damage numbers always animate out cleanly
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.life -= dt;
+      if (ft.life <= 0) {
+        this.floatingTexts.splice(i, 1);
+      } else {
+        ft.y += ft.vy * dt;
+        ft.vy *= 0.94;
+      }
     }
 
     // Weather always updates
@@ -1565,7 +1839,7 @@ export class GameEngine {
       this.pollGamepad();
     }
 
-    if (this.mode === 'title' || this.mode === 'paused' || this.mode === 'credits' || this.mode === 'gameover') {
+    if (this.mode === 'title' || this.mode === 'paused' || this.mode === 'credits' || this.mode === 'gameover' || this.chestPopup !== null) {
       this.hudSyncTimer += dt;
       if (this.hudSyncTimer >= 0.2) {
         this.hudSyncTimer = 0;
@@ -1655,6 +1929,27 @@ export class GameEngine {
 
     // Playing simulation with hitstop
     this.playtimeSeconds += dt;
+    if (this.doorTransition) {
+      this.doorTransition = stepDoorTransition(this.doorTransition, dt);
+      this.player.x = this.doorTransition.playerX;
+      this.player.facing = 1;
+      this.player.vx = 0;
+      this.player.vy = 0;
+      this.player.anim = {
+        name: this.doorTransition.phase === 'walking' ? 'walk' : 'idle',
+        frame: 0,
+        timer: this.time,
+      };
+      this.fadeAlpha = Math.max(this.fadeAlpha, this.doorTransition.fadeAlpha);
+      if (this.doorTransition.phase === 'done') {
+        const nextArea = this.doorTransition.targetArea;
+        this.doorTransition = null;
+        this.startArea(nextArea, false);
+        this.fadeAlpha = 1;
+        this.fadeTarget = 0;
+      }
+      return;
+    }
     if (this.hitstopTimer > 0) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
       return;
@@ -1723,6 +2018,7 @@ export class GameEngine {
               this.audio.playDawnShimmer();
               this.audio.setAmbient('rain');
               this.setMode('ending');
+              markPart1Cleared();
             });
           } else {
             this.endingStage = 'white';
@@ -1814,54 +2110,35 @@ export class GameEngine {
   }
 
   private pollGamepad(): void {
-    const pads = navigator.getGamepads?.();
-    if (!pads) return;
-    const pad = pads.find((p): p is Gamepad => p !== null);
-    if (!pad) {
+    const gp = this.gamepadPoller.poll(this.settings.gamepadBindings);
+    if (!gp.connected) {
       this.padMoveDir = 0;
       this.padDownHeld = false;
+      this.padUpHeld = false;
       return;
     }
 
     if (!this.controllerConnected) {
-      this.detectController(pad, false);
+      this.controllerConnected = true;
+      this.isPlayStationController = gp.isPlayStation;
+      this.pushHudSnapshot();
+    } else {
+      this.isPlayStationController = gp.isPlayStation;
     }
 
-    // Left stick (with deadzone) + D-Pad Left/Right (buttons 14 / 15)
-    const ax = pad.axes[0] ?? 0;
-    const ay = pad.axes[1] ?? 0;
-    const dLeft = Boolean(pad.buttons[14]?.pressed);
-    const dRight = Boolean(pad.buttons[15]?.pressed);
-    const dDown = Boolean(pad.buttons[13]?.pressed);
+    this.padMoveDir = gp.moveDir;
+    this.padDownHeld = gp.downHeld;
+    this.padUpHeld = gp.upHeld;
 
-    if (dLeft || ax < -0.28) this.padMoveDir = -1;
-    else if (dRight || ax > 0.28) this.padMoveDir = 1;
-    else this.padMoveDir = 0;
-
-    this.padDownHeld = dDown || ay > 0.58;
-
-    const gb = this.settings.gamepadBindings;
-    const isFreshPress = (idx: number): boolean => {
-      const pressed = Boolean(pad.buttons[idx]?.pressed);
-      const was = Boolean(this.prevGamepadButtons[idx]);
-      return pressed && !was;
-    };
-
-    // Core action buttons (read from customizable settings.gamepadBindings!)
-    const jumpPressed = isFreshPress(gb.jump);
-    const interactPressed = isFreshPress(gb.interact);
-    const attackPressed = isFreshPress(gb.attack);
-    const heavyPressed = isFreshPress(gb.heavyAttack);
-    const bagPressed = isFreshPress(gb.bag);
-    const switchWeaponPressed = isFreshPress(gb.switchWeapon);
-    const prevWeaponPressed = isFreshPress(gb.prevWeapon);
-    const nextWeaponPressed = isFreshPress(gb.nextWeapon);
-    const pausePressed = isFreshPress(gb.pause);
-
-    // Update previous button cache for all standard buttons
-    for (let i = 0; i < pad.buttons.length; i++) {
-      this.prevGamepadButtons[i] = Boolean(pad.buttons[i]?.pressed);
-    }
+    const jumpPressed = gp.jumpPressed;
+    const interactPressed = gp.interactPressed;
+    const attackPressed = gp.attackPressed;
+    const heavyPressed = gp.heavyPressed;
+    const bagPressed = gp.bagPressed;
+    const switchWeaponPressed = gp.switchWeaponPressed;
+    const prevWeaponPressed = gp.prevWeaponPressed;
+    const nextWeaponPressed = gp.nextWeaponPressed;
+    const pausePressed = gp.pausePressed;
 
     // L1 (default) opens/closes Bag from playing or paused modes!
     if (bagPressed && (this.mode === 'playing' || this.mode === 'paused' || this.bagOpen)) {
@@ -1996,6 +2273,9 @@ export class GameEngine {
         base.push({ x: ob.x, y: ob.y, w: ob.def.w, h: ob.def.h, oneWay: true });
       }
     }
+    for (const el of this.elevatorStates) {
+      base.push({ x: el.x, y: el.y, w: el.def.w, h: el.def.h, oneWay: true });
+    }
     return base;
   }
 
@@ -2004,6 +2284,20 @@ export class GameEngine {
     const pBox: Rect = { x: p.x + 3, y: p.y + 4, w: p.w - 6, h: p.h - 4 };
     const pFootY = p.y + p.h;
     const pCenterX = p.x + p.w / 2;
+
+    // Step T2 interactive elevators & carry standing player smoothly
+    for (const el of this.elevatorStates) {
+      const wasOnCab = p.onGround && isPlayerStandingOnElevator(el, p);
+      const step = stepElevator(el, dt);
+      if (wasOnCab && (step.dx !== 0 || step.dy !== 0)) {
+        p.x += step.dx;
+        p.y += step.dy;
+      }
+      if (step.arrived) {
+        this.audio.playDoor();
+        this.spawnParticles(el.x + el.def.w / 2, el.y, 6, '#c8b68e', 60, -40, 2.2, 0.35);
+      }
+    }
 
     for (const ob of this.obstacleStates) {
       const def = ob.def;
@@ -2156,7 +2450,7 @@ export class GameEngine {
           this.addShake(0.32);
           this.triggerRumble(0.55, 0.35, 220);
           this.showToast(UI_STRINGS[this.settings.language].puzzleSolvedToast);
-          this.saveToSlot(0, false);
+          this.saveToSlot(this.activeSlot, false);
         }
       }
     }
@@ -2220,6 +2514,56 @@ export class GameEngine {
     // Interaction check first
     if (this.isInteractJustPressed()) {
       if (this.tryInteract()) return;
+    }
+
+    // T2 Real Climbable Ladders (W / ArrowUp / Gamepad Up / Virtual Up)
+    const climbUpHeld =
+      this.padUpHeld || this.virtualUpHeld || this.heldKeys.has('ArrowUp') || this.heldKeys.has('KeyW');
+    const climbDownHeld =
+      this.padDownHeld || this.virtualDownHeld || this.heldKeys.has('ArrowDown') || this.heldKeys.has('KeyS');
+    if (this.activeLadder) {
+      // Allow jumping cleanly off mid-climb
+      if (this.isJumpJustPressed()) {
+        this.activeLadder = null;
+        p.vy = PLAYER_PHYSICS.jumpVelocity * 0.92;
+        p.onGround = false;
+        this.audio.playJump(false);
+      } else {
+        const res = stepLadderClimb(p, this.activeLadder, climbUpHeld, climbDownHeld, dt);
+        p.x = res.x;
+        p.y = res.y;
+        p.vx = 0;
+        p.vy = 0;
+        p.onGround = res.detached === 'top' || res.detached === 'bottom';
+        p.anim.name = 'climb';
+        if (res.moved) {
+          p.anim.timer += dt;
+        }
+        if (res.detached !== 'none') {
+          this.activeLadder = null;
+          p.anim.name = 'idle';
+        }
+        return;
+      }
+    } else if (
+      this.ladders.length > 0 &&
+      p.attackTimer <= 0 &&
+      p.hurtTimer <= 0 &&
+      p.dashTimer <= 0 &&
+      (climbUpHeld || (climbDownHeld && !p.onGround))
+    ) {
+      const hitLad = findLadderForPlayer(this.ladders, p);
+      if (hitLad) {
+        const nearTopAndGoingUp = climbUpHeld && p.y + p.h <= hitLad.topY + 6;
+        if (!nearTopAndGoingUp) {
+          this.activeLadder = hitLad;
+          p.vx = 0;
+          p.vy = 0;
+          p.onGround = false;
+          p.anim = { name: 'climb', frame: 0, timer: 0 };
+          return;
+        }
+      }
     }
 
     // Soul Pulse (heal + knockback AoE + boss shield break!)
@@ -2517,10 +2861,13 @@ export class GameEngine {
         }
         landedAny = true;
         this.spawnParticles(e.x + e.w / 2, e.y + e.h / 2, isHeavy ? 14 : 8, weapon.slashColor, 220, 120, 3, 0.35);
+        this.spawnFloatingDamage(e.x + e.w / 2, e.y - 6, dmg, isHeavy, isHeavy ? '#ffd478' : '#f4efe4');
+        this.recordBestiaryEncounter(e.kind);
         if (e.hp <= 0) {
           e.state = 'dead';
           e.deadTimer = 0;
           this.enemiesDefeated++;
+          this.defeatedEnemyCounts[e.kind] = (this.defeatedEnemyCounts[e.kind] ?? 0) + 1;
           this.spawnSoulOrbs(e.x + e.w / 2, e.y + e.h * 0.4, getSoulDropCount(e.kind));
           this.spawnParticles(e.x + e.w / 2, e.y + e.h / 2, 20, '#8ba0ba', 240, 80, 3.5, 0.55);
         } else {
@@ -2544,6 +2891,13 @@ export class GameEngine {
         }
         b.hp -= dmg;
         b.hitFlashTimer = 0.11;
+        this.spawnFloatingDamage(
+          b.x + b.w / 2,
+          b.y + 8,
+          dmg,
+          isHeavy || canBreakShield,
+          b.shieldActive ? '#9ec4e6' : isHeavy ? '#ffd478' : '#f4efe4'
+        );
         p.soul = Math.min(p.maxSoul, p.soul + weapon.soulGain);
         if (weapon.lifesteal > 0) {
           p.hp = Math.min(p.maxHp, p.hp + weapon.lifesteal);
@@ -2583,10 +2937,13 @@ export class GameEngine {
         e.hp -= PLAYER_PHYSICS.soulPulseDamage;
         e.vx = Math.sign(e.x - this.player.x) * 260;
         e.vy = -120;
+        this.spawnFloatingDamage(e.x + e.w / 2, e.y - 6, PLAYER_PHYSICS.soulPulseDamage, true, '#a8dcff');
+        this.recordBestiaryEncounter(e.kind);
         if (e.hp <= 0) {
           e.state = 'dead';
           e.deadTimer = 0;
           this.enemiesDefeated++;
+          this.defeatedEnemyCounts[e.kind] = (this.defeatedEnemyCounts[e.kind] ?? 0) + 1;
           this.spawnSoulOrbs(e.x + e.w / 2, e.y + e.h * 0.4, getSoulDropCount(e.kind));
         } else {
           e.state = 'hurt';
@@ -2633,6 +2990,9 @@ export class GameEngine {
       this.projectiles = [];
       this.hazards = [];
       this.defeatedBosses.add(b.def.id);
+      if (b.def.id === 'despair') {
+        markPart1Cleared();
+      }
       this.spawnSoulOrbs(b.x + b.w / 2, b.y + b.h * 0.4, getSoulDropCount('boss'));
       this.hitstopTimer = 0.08;
       this.addShake(0.55);
@@ -2643,7 +3003,7 @@ export class GameEngine {
       const exit = this.area.props.find((pr) => pr.kind === 'exitDoor' || pr.kind === 'whiteDoor');
       if (exit) exit.locked = false;
       this.updateObjective();
-      this.saveToSlot(0, false);
+      this.saveToSlot(this.activeSlot, false);
     }
   }
 
@@ -2693,13 +3053,100 @@ export class GameEngine {
       }
     }
 
+    // Check streamlined souls-only treasure chests (instant burst, no lore popup)
+    const chestMatch = findNearbyChest(this.chests, this.openedChests, p);
+    if (chestMatch) {
+      this.openedChests.add(chestMatch.id);
+      this.chestAnimTimes.set(chestMatch.id, this.time);
+      p.facing = chestMatch.x >= p.x + p.w / 2 ? 1 : -1;
+      p.anim = { name: 'interact', frame: 0, timer: 0 };
+      this.audio.playSoulPickup(2);
+      this.spawnSoulOrbs(chestMatch.x, chestMatch.y - 20, chestMatch.souls);
+      this.spawnParticles(chestMatch.x, chestMatch.y - 22, 18, '#b8e2ff', 155, -100, 3, 0.55);
+      this.floatingTexts.push({
+        x: chestMatch.x,
+        y: chestMatch.y - 44,
+        vy: -42,
+        text: `+${chestMatch.souls}`,
+        color: '#b8e2ff',
+        life: 0.95,
+        maxLife: 0.95,
+        big: true,
+      });
+      this.saveToSlot(this.activeSlot, false);
+      this.pushHudSnapshot();
+      return true;
+    }
+
+    // Check T3 safe story interaction props (interact & bossDefeated anchors)
+    const storyMatch = findStoryPropInteraction(
+      this.storyProps,
+      this.triggeredEvents,
+      this.defeatedBosses,
+      p
+    );
+    if (storyMatch) {
+      this.triggeredEvents.add(storyMatch.eventId);
+      const linkedGhost = this.ghosts.find((g) => g.id === storyMatch.eventId);
+      if (linkedGhost) linkedGhost.triggered = true;
+      p.facing = storyMatch.x >= p.x + p.w / 2 ? 1 : -1;
+      p.anim = { name: 'interact', frame: 0, timer: 0 };
+      this.spawnParticles(storyMatch.x, storyMatch.y - 26, 14, '#f2d896', 90, -70, 2.8, 0.55);
+      this.saveToSlot(this.activeSlot, false);
+      if (storyMatch.eventKind === 'cutscene' && storyMatch.cutsceneId) {
+        this.startCutscene(storyMatch.cutsceneId, () => {
+          this.setMode('playing');
+        });
+        return true;
+      }
+      if (storyMatch.eventKind === 'ghost' && storyMatch.dialogueId) {
+        this.audio.playGhostCue(true);
+        this.startDialogue(storyMatch.dialogueId, () => {
+          if (linkedGhost && linkedGhost.disappearAfter) {
+            linkedGhost.fadingOut = true;
+            this.audio.playGhostCue(false);
+          }
+        });
+        return true;
+      }
+    }
+
+    // Check interactive T2 elevators (ride or call from station)
+    const liftMatch = findElevatorInteraction(this.elevatorStates, p);
+    if (liftMatch) {
+      liftMatch.runtime.targetT = liftMatch.nextTarget;
+      liftMatch.runtime.moving = true;
+      this.audio.playDoor();
+      return true;
+    }
+
     // Check props
     for (const prop of this.area.props) {
       if (!rectsOverlap(pBox, prop)) continue;
       if ((prop.kind === 'exitDoor' || prop.kind === 'whiteDoor') && prop.opensToArea) {
         if (prop.locked) continue;
+        if (this.doorTransition) return true;
+        this.clearInputs();
         this.audio.playDoor();
-        this.startArea(prop.opensToArea, true);
+        this.doorTransition = createDoorTransition(
+          prop.opensToArea,
+          prop.x,
+          prop.y,
+          prop.w,
+          prop.h,
+          p.x,
+          p.w
+        );
+        this.spawnParticles(
+          prop.x + prop.w / 2,
+          prop.y + prop.h * 0.55,
+          20,
+          DOOR_THEMES[this.areaId]?.particleColor ?? '#f5e2ba',
+          120,
+          -80,
+          3.2,
+          0.75
+        );
         return true;
       }
       if (prop.dialogueId) {
@@ -2726,7 +3173,7 @@ export class GameEngine {
         this.settings.language === 'ar' ? wDef.nameAr : wDef.nameEn
       }`
     );
-    this.saveToSlot(0, false);
+    this.saveToSlot(this.activeSlot, false);
     if (dialogueId) this.startDialogue(dialogueId);
     else this.pushHudSnapshot();
   }
@@ -2739,10 +3186,21 @@ export class GameEngine {
         continue;
       }
       if (g.active) {
-        g.alpha = Math.min(0.88, g.alpha + dt * 1.1);
+        const sp = this.storyProps.find((p) => p.eventId === g.id);
+        const targetAlpha = sp && sp.triggerType === 'interact' && !g.triggered ? 0.68 : 0.88;
+        g.alpha = Math.min(targetAlpha, g.alpha + dt * 1.1);
         continue;
       }
-      if (this.mode === 'playing' && !g.triggered && this.player.x >= g.triggerX) {
+      const sp = this.storyProps.find((p) => p.eventId === g.id);
+      if (sp && (sp.triggerType === 'interact' || sp.triggerType === 'bossDefeated')) {
+        continue;
+      }
+      if (
+        this.mode === 'playing' &&
+        !g.triggered &&
+        this.player.x >= g.triggerX &&
+        isSafeZoneTrigger(this.getSafeZoneInput())
+      ) {
         g.triggered = true;
         g.active = true;
         g.alpha = 0.05;
@@ -2789,18 +3247,19 @@ export class GameEngine {
       const dist = Math.abs(dx);
       const dirToPlayer: 1 | -1 = dx >= 0 ? 1 : -1;
 
+      const profile = ENEMY_PROFILES[e.kind];
       if (e.state === 'hurt') {
         e.vx = approach(e.vx, 0, 520 * dt);
         if (e.stateTimer <= 0) e.state = 'patrol';
       } else if (e.kind === 'fleer') {
         // Policy 1: Flees from player when approached
-        if (dist < 220) {
+        if (dist < profile.attackRange) {
           e.state = 'flee';
           e.facing = (dirToPlayer * -1) as 1 | -1;
-          e.vx = e.facing * 175;
+          e.vx = e.facing * profile.lungeSpeed;
         } else {
           e.state = 'patrol';
-          e.vx = e.facing * 45;
+          e.vx = e.facing * profile.patrolSpeed;
           if (e.x < e.patrolMinX) e.facing = 1;
           if (e.x > e.patrolMaxX) e.facing = -1;
         }
@@ -2811,34 +3270,34 @@ export class GameEngine {
           e.vx = 0;
           if (e.stateTimer <= 0) {
             e.state = 'attack';
-            e.stateTimer = 0.28;
+            e.stateTimer = profile.attackDuration;
             this.projectiles.push({
               active: true,
               x: e.x + e.w / 2,
               y: e.y + 18,
-              vx: dirToPlayer * 230,
-              vy: -95,
+              vx: dirToPlayer * (profile.projectileSpeed ?? 230),
+              vy: profile.projectileVy ?? -95,
               r: 7,
               damage: getAreaEnemyDamage('spitter', this.area.index),
-              color: '#b494d4',
+              color: profile.projectileColor ?? '#b494d4',
               life: 2.6,
               fromBoss: false,
-              gravity: 210,
+              gravity: profile.projectileGravity ?? 210,
             });
             this.audio.playProjectile(false);
           }
         } else if (e.state === 'attack') {
           if (e.stateTimer <= 0) {
             e.state = 'patrol';
-            e.attackCooldown = 2.2;
+            e.attackCooldown = profile.attackCooldown;
           }
         } else {
-          if (dist < 140) e.vx = -dirToPlayer * 80;
-          else if (dist > 340) e.vx = dirToPlayer * 45;
+          if (dist < 140) e.vx = -dirToPlayer * profile.lungeSpeed;
+          else if (dist > 340) e.vx = dirToPlayer * profile.patrolSpeed;
           else e.vx = 0;
-          if (dist < 380 && e.attackCooldown <= 0 && activeAttackers < 2) {
+          if (dist < profile.attackRange && e.attackCooldown <= 0 && activeAttackers < 2) {
             e.state = 'windup';
-            e.stateTimer = 0.55;
+            e.stateTimer = profile.attackWindup;
             activeAttackers++;
           }
         }
@@ -2849,14 +3308,14 @@ export class GameEngine {
           if (e.stateTimer <= 0) {
             e.state = 'attack';
             e.hitThisSwing = false;
-            e.stateTimer = e.kind === 'charger' ? 0.36 : 0.28;
-            e.vx = e.facing * (e.kind === 'charger' ? 320 : e.kind === 'watcher' ? 220 : 120);
+            e.stateTimer = profile.attackDuration;
+            e.vx = e.facing * profile.lungeSpeed;
           }
         } else if (e.state === 'attack') {
           const hitRange: Rect = {
-            x: e.facing === 1 ? e.x : e.x - (e.kind === 'sentinel' ? 30 : 14),
+            x: e.facing === 1 ? e.x : e.x - profile.hitRangeBonus,
             y: e.y,
-            w: e.w + (e.kind === 'sentinel' ? 30 : 14),
+            w: e.w + profile.hitRangeBonus,
             h: e.h,
           };
           if (!e.hitThisSwing && rectsOverlap(hitRange, p)) {
@@ -2865,24 +3324,24 @@ export class GameEngine {
           }
           if (e.stateTimer <= 0) {
             e.state = 'patrol';
-            e.attackCooldown = e.kind === 'sentinel' ? 1.8 : 1.35;
+            e.attackCooldown = profile.attackCooldown;
           }
         } else if (e.kind === 'watcher' && dist < 260 && dist > 95) {
           // Watcher observes silently before attacking
           e.facing = dirToPlayer;
           e.state = 'watch';
           e.vx = 0;
-        } else if (dist < (e.kind === 'charger' ? 290 : 110) && e.attackCooldown <= 0 && activeAttackers < 2) {
+        } else if (dist < profile.attackRange && e.attackCooldown <= 0 && activeAttackers < 2) {
           e.facing = dirToPlayer;
           e.state = 'windup';
-          e.stateTimer = e.kind === 'sentinel' ? 0.62 : 0.44;
+          e.stateTimer = profile.attackWindup;
           activeAttackers++;
         } else {
           e.state = 'patrol';
-          const speed = e.kind === 'sentinel' ? 42 : e.kind === 'charger' ? 78 : 58;
+          const speed = profile.patrolSpeed;
           if (dist < 260) {
             e.facing = dirToPlayer;
-            e.vx = e.facing * speed * 1.15;
+            e.vx = e.facing * speed * profile.chaseSpeedMult;
           } else {
             e.vx = e.facing * speed;
             if (e.x < e.patrolMinX) e.facing = 1;
@@ -2892,7 +3351,7 @@ export class GameEngine {
       }
 
       // Gravity & collision
-      if (e.kind !== 'fleer' && e.kind !== 'spitter') {
+      if (!profile.flying) {
         e.vy = Math.min(540, e.vy + 1200 * dt);
         resolveAxisCollisions(e, dt, solids, this.area.width, false);
       } else {
@@ -2932,7 +3391,16 @@ export class GameEngine {
           b.postDialogueQueued = false;
           this.startDialogue(b.def.postDialogueId, () => {
             this.audio.setTheme(this.area.musicTheme as MusicThemeId);
-            this.showToast(UI_STRINGS[this.settings.language].bossDefeatedBanner);
+            const anchor = this.storyProps.find(
+              (sp) => sp.triggerType === 'bossDefeated' && sp.bossId === b.def.id && !this.triggeredEvents.has(sp.eventId)
+            );
+            if (anchor) {
+              this.showToast(
+                this.settings.language === 'ar' ? anchor.labelAr : anchor.labelEn
+              );
+            } else {
+              this.showToast(UI_STRINGS[this.settings.language].bossDefeatedBanner);
+            }
           });
         }
       }
@@ -2943,6 +3411,7 @@ export class GameEngine {
     if (!b.active) {
       if (p.x >= b.def.triggerX) {
         b.active = true;
+        this.recordBestiaryEncounter(b.def.id);
         b.state = 'approach';
         b.stateTimer = 1.0;
         p.x = Math.max(p.x, b.def.arenaMinX + 6);
@@ -3425,7 +3894,7 @@ export class GameEngine {
         this.audio.playCheckpoint();
         this.spawnParticles(cp.x + 12, cp.y - 45, 18, '#f0d8a8', 150, -30, 3.5, 0.65);
         this.showToast(UI_STRINGS[this.settings.language].checkpointLit);
-        this.saveToSlot(0, false);
+        this.saveToSlot(this.activeSlot, false);
       }
     }
 
@@ -3457,7 +3926,7 @@ export class GameEngine {
           kind: mem.kind,
           timer: 6.0,
         };
-        this.saveToSlot(0, false);
+        this.saveToSlot(this.activeSlot, false);
       }
     }
 
@@ -3475,8 +3944,9 @@ export class GameEngine {
 
   private updateCamera(dt: number): void {
     const vw = this.getVirtualWidth();
-    const lookAhead = this.player.facing * 95;
-    let targetX = this.player.x + lookAhead - vw * 0.44;
+    const targetLook = this.player.facing * 95;
+    this.camLookAhead = approach(this.camLookAhead, targetLook, dt * 260);
+    let targetX = this.player.x + this.camLookAhead - vw * 0.44;
     if (this.boss && this.boss.active && !this.boss.defeated) {
       // Smoothly keep tracking the player even during boss fights, blending softly toward the boss when nearby
       const pCenter = this.player.x + this.player.w / 2;
@@ -3484,9 +3954,9 @@ export class GameEngine {
       const dist = Math.abs(pCenter - bCenter);
       if (dist < vw * 0.72) {
         const weight = 0.22 * (1 - dist / (vw * 0.72));
-        targetX = pCenter * (1 - weight) + bCenter * weight + lookAhead * 0.45 - vw * 0.46;
+        targetX = pCenter * (1 - weight) + bCenter * weight + this.camLookAhead * 0.45 - vw * 0.46;
       } else {
-        targetX = pCenter + lookAhead * 0.65 - vw * 0.45;
+        targetX = pCenter + this.camLookAhead * 0.65 - vw * 0.45;
       }
       this.camZoom = approach(this.camZoom, 0.98, dt * 0.35);
     } else {
@@ -3509,6 +3979,38 @@ export class GameEngine {
     const ui = UI_STRINGS[this.settings.language];
     const k = this.isPlayStationController ? '○' : 'E';
     const pBox: Rect = { x: this.player.x - 28, y: this.player.y - 20, w: this.player.w + 56, h: this.player.h + 36 };
+
+    // T3 glowing story event props
+    const storyHint = findStoryPropInteraction(
+      this.storyProps,
+      this.triggeredEvents,
+      this.defeatedBosses,
+      this.player
+    );
+    if (storyHint) {
+      return {
+        text: this.settings.language === 'ar' ? storyHint.labelAr : storyHint.labelEn,
+        key: k,
+      };
+    }
+
+    // T2 elevator & ladder contextual prompts
+    const liftHint = findElevatorInteraction(this.elevatorStates, this.player);
+    if (liftHint) {
+      return {
+        text: liftHint.mode === 'ride' ? ui.rideLiftHint : ui.callLiftHint,
+        key: k,
+      };
+    }
+    if (!this.activeLadder && findLadderForPlayer(this.ladders, this.player)) {
+      return { text: ui.climbHint, key: this.isPlayStationController ? '↑' : 'W/↑' };
+    }
+
+    // T8 chest prompt
+    const chestHint = findNearbyChest(this.chests, this.openedChests, this.player);
+    if (chestHint) {
+      return { text: ui.chestOpenPrompt, key: k };
+    }
 
     for (const node of this.area.puzzleNodes ?? []) {
       if (this.activatedPuzzleNodes.has(node.id)) continue;
@@ -3594,6 +4096,7 @@ export class GameEngine {
             kind: this.memoryPopup.kind,
           }
         : null,
+      chestPopup: this.chestPopup ? { ...this.chestPopup } : null,
       collectedMemories: Array.from(this.collectedMemories),
       defeatedBosses: Array.from(this.defeatedBosses),
       playtimeSeconds: this.playtimeSeconds,
@@ -3634,6 +4137,30 @@ export class GameEngine {
       soulsCollected: this.soulsCollected,
       lanternBonusDamage: computeLanternBonusDamage(this.soulsCollected),
       canMend: canMendWithSouls(this.player.hp, this.player.maxHp, this.soulsCollected),
+      openedChests: Array.from(this.openedChests),
+      encounteredEnemies: Array.from(this.encounteredEnemies),
+      defeatedEnemyCounts: { ...this.defeatedEnemyCounts },
+      stageMap:
+        this.mode === 'playing' && this.area.width > 1600
+          ? {
+              areaWidth: this.area.width,
+              playerX: Math.round(this.player.x + this.player.w / 2),
+              exitX:
+                this.area.props.find(
+                  (pr) => (pr.kind === 'exitDoor' || pr.kind === 'whiteDoor') && pr.opensToArea
+                )?.x ?? null,
+              bossX:
+                this.boss && !this.boss.defeated ? Math.round(this.boss.x + this.boss.w / 2) : null,
+              chests: this.chests.map((c) => ({
+                x: c.x,
+                opened: this.openedChests.has(c.id),
+              })),
+              memories: this.area.memories.map((m) => ({
+                x: m.x,
+                collected: this.collectedMemories.has(m.id),
+              })),
+            }
+          : null,
     });
   }
 
@@ -3720,12 +4247,13 @@ export class GameEngine {
       ctx.fillRect(0, 0, vw, VIRTUAL_HEIGHT);
     }
 
-    // 2. Drifting parallax fog bands (background — skip inside prologue bedroom, thins after boss defeat)
+    // 2. Drifting parallax fog bands + T5 5-layer biome depth silhouettes & god-rays
     if (this.areaId !== 'prologue') {
       this.renderFogLayer(ctx, vw, bossCleared ? 0.16 : 0.25, bossCleared ? 0.07 : 0.14);
     }
+    renderBiomeDepthLayers(ctx, this.areaId, this.camX, vw, VIRTUAL_HEIGHT, this.time, bossCleared);
 
-    // 3. World space transform (with smooth cinematic zoom/pan during live in-world cutscenes!)
+    // 3. World space transform (with smooth cinematic zoom/pan during live cutscenes & T4 door transitions!)
     ctx.save();
     if (this.mode === 'cutscene' && this.cutscene) {
       const z = this.cutsceneCamZoom;
@@ -3734,6 +4262,13 @@ export class GameEngine {
       ctx.translate(vw / 2, VIRTUAL_HEIGHT * 0.54);
       ctx.scale(z, z);
       ctx.translate(-focusX + sx * 0.3, -focusY + sy * 0.3);
+    } else if (this.doorTransition) {
+      const dtz = this.doorTransition.camZoom;
+      const fx = this.doorTransition.doorX + this.doorTransition.doorW / 2;
+      const fy = this.doorTransition.doorY + this.doorTransition.doorH * 0.55;
+      ctx.translate(vw / 2, VIRTUAL_HEIGHT * 0.55);
+      ctx.scale(dtz, dtz);
+      ctx.translate(-fx, -fy);
     } else {
       ctx.translate(sx - this.camX, sy - this.camY);
     }
@@ -3745,7 +4280,13 @@ export class GameEngine {
 
     // Background props
     for (const pr of this.area.props) {
-      if (pr.layer !== 'front' && !pr.hiddenVisual) drawProp(ctx, pr, this.time);
+      if (pr.layer !== 'front' && !pr.hiddenVisual) {
+        const openProg =
+          this.doorTransition && (pr.kind === 'exitDoor' || pr.kind === 'whiteDoor')
+            ? this.doorTransition.openProgress
+            : 0;
+        drawProp(ctx, pr, this.time, this.areaId, openProg);
+      }
     }
 
     // Checkpoints
@@ -3808,6 +4349,43 @@ export class GameEngine {
     for (const ob of this.obstacleStates) {
       if (ob.def.x + ob.def.w < this.camX - 240 || ob.def.x > this.camX + vw + 240) continue;
       drawObstacle(ctx, ob.def, ob, this.time);
+    }
+
+    // T2 Climbable Ladders & Interactive Elevators
+    for (const lad of this.ladders) {
+      if (lad.x + lad.w < this.camX - 120 || lad.x > this.camX + vw + 120) continue;
+      drawLadder(ctx, lad, this.time);
+    }
+    for (const el of this.elevatorStates) {
+      if (Math.max(el.def.x, el.def.endX) + el.def.w < this.camX - 160 || Math.min(el.def.x, el.def.endX) > this.camX + vw + 160) continue;
+      drawElevator(ctx, el, this.time);
+    }
+
+    // T3 Glowing Interactive Story Props (physical triggers & Wrath post-boss Memory Anchor)
+    const activeStoryHint = findStoryPropInteraction(
+      this.storyProps,
+      this.triggeredEvents,
+      this.defeatedBosses,
+      this.player
+    );
+    for (const sp of this.storyProps) {
+      if (sp.triggerType !== 'interact' && sp.triggerType !== 'bossDefeated') continue;
+      if (this.triggeredEvents.has(sp.eventId)) continue;
+      if (!isStoryPropUnlocked(sp, this.defeatedBosses)) continue;
+      if (sp.x < this.camX - 120 || sp.x > this.camX + vw + 120) continue;
+      drawStoryProp(ctx, sp.propKind, sp.x, sp.y, this.time, activeStoryHint?.id === sp.id);
+    }
+
+    // T8 openable treasure & lore chests
+    const activeChestHint = findNearbyChest(this.chests, this.openedChests, this.player);
+    for (const ch of this.chests) {
+      if (ch.x < this.camX - 100 || ch.x > this.camX + vw + 100) continue;
+      let openProgress = 0;
+      if (this.openedChests.has(ch.id)) {
+        const started = this.chestAnimTimes.get(ch.id);
+        openProgress = started === undefined ? 1 : Math.min(1, (this.time - started) / 0.45);
+      }
+      drawChest(ctx, ch, this.time, openProgress, activeChestHint?.id === ch.id);
     }
 
     // Swamp black water reflections behind ground
@@ -4068,6 +4646,21 @@ export class GameEngine {
       }
     }
 
+    // Crisp floating combat damage numbers
+    for (const ft of this.floatingTexts) {
+      const alpha = Math.max(0, Math.min(1, ft.life / ft.maxLife));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = `${ft.big ? 'bold 18px' : 'bold 13px'} ui-monospace, SFMono-Regular, Menlo, monospace`;
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+      ctx.strokeText(ft.text, Math.round(ft.x), Math.round(ft.y));
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, Math.round(ft.x), Math.round(ft.y));
+      ctx.restore();
+    }
+
     // Hero (The Nameless) with warm dynamic lantern glow
     const lanternX = this.player.x + this.player.w / 2 + this.player.facing * 6;
     const lanternY = this.player.y + this.player.h - 14;
@@ -4228,7 +4821,8 @@ export class GameEngine {
       ctx.fillRect(0, 0, vw, VIRTUAL_HEIGHT);
     }
 
-    // 5. Weather overlay
+    // 5. T5 living biome ambient fauna/motes/foreground silhouettes + weather overlay
+    renderBiomeForeground(ctx, this.areaId, this.camX, vw, VIRTUAL_HEIGHT, this.time);
     this.renderWeather(ctx, vw);
 
     // 6. Subtle atmospheric vignette (softens noticeably after clearing the area's shadow boss)
@@ -4254,7 +4848,13 @@ export class GameEngine {
       ctx.fillRect(0, 0, vw, VIRTUAL_HEIGHT);
     }
 
-    // Fade curtain
+    // Fade curtain (with warm biome portal bloom during T4 door transition)
+    if (this.doorTransition && this.doorTransition.glowIntensity > 0.1) {
+      const theme = DOOR_THEMES[this.areaId] ?? DOOR_THEMES.prologue;
+      const bloomA = Math.min(0.68, this.doorTransition.fadeAlpha * 0.72);
+      ctx.fillStyle = `${theme.glowRgba}${bloomA.toFixed(3)})`;
+      ctx.fillRect(0, 0, vw, VIRTUAL_HEIGHT);
+    }
     if (this.fadeAlpha > 0.005) {
       ctx.fillStyle = `rgba(5, 6, 8, ${this.fadeAlpha})`;
       ctx.fillRect(0, 0, vw, VIRTUAL_HEIGHT);

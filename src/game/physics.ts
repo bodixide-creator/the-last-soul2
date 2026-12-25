@@ -263,51 +263,15 @@ export function computeAttackDamage(
   return Math.max(1, Math.round(dmg));
 }
 
-export interface BossDamageProfile {
-  level: number;
-  melee: number;
-  heavy: number;
-  projectile: number;
-  hazard: number;
-}
-
-/**
- * Progressive damage scaling across all 6 bosses.
- * Boss 2 (Greed) and Boss 4 (Apathy) are noticeably stronger with heavy close/far punish attacks.
- */
-export const BOSS_DAMAGE_TABLE: Record<BossId, BossDamageProfile> = {
-  denial: { level: 1, melee: 16, heavy: 20, projectile: 13, hazard: 15 },
-  greed: { level: 2, melee: 26, heavy: 31, projectile: 21, hazard: 26 },
-  envy: { level: 3, melee: 27, heavy: 32, projectile: 22, hazard: 27 },
-  apathy: { level: 4, melee: 33, heavy: 38, projectile: 27, hazard: 32 },
-  wrath: { level: 5, melee: 36, heavy: 42, projectile: 29, hazard: 36 },
-  despair: { level: 6, melee: 39, heavy: 45, projectile: 31, hazard: 39 },
-};
-
-export function getBossDamage(
-  bossId: BossId,
-  attackType: 'melee' | 'heavy' | 'projectile' | 'hazard',
-  phase = 1
-): number {
-  const profile = BOSS_DAMAGE_TABLE[bossId];
-  const base = profile[attackType];
-  const phaseMult = phase >= 4 ? 1.18 : phase >= 3 ? 1.12 : phase >= 2 ? 1.08 : 1;
-  return Math.round(base * phaseMult);
-}
-
-/**
- * Scales regular enemy damage upward cleanly with area level index.
- */
-export function getAreaEnemyDamage(
-  kind: 'watcher' | 'fleer' | 'charger' | 'spitter' | 'sentinel',
-  areaIndex: number
-): number {
-  const base =
-    kind === 'sentinel' ? 18 : kind === 'charger' ? 14 : kind === 'spitter' ? 13 : kind === 'watcher' ? 12 : 8;
-  const clampedStage = Math.max(1, Math.min(8, areaIndex));
-  const stageBonus = (clampedStage - 1) * 2.5;
-  return Math.round(base + stageBonus);
-}
+export {
+  BOSS_DAMAGE_TABLE,
+  ENEMY_PROFILES,
+  getAreaEnemyDamage,
+  getBossDamage,
+  getSoulDropCount,
+  type BossDamageProfile,
+  type EnemyProfile,
+} from './enemyData';
 
 export const SOUL_REWARD_CONFIG = {
   healPerOrb: 4,
@@ -332,13 +296,6 @@ export const PS_GAMEPAD_ACTION_MAP = {
   7: 'nextWeapon', // R2 -> Next Weapon
   9: 'pause', // Options
 } as const;
-
-export function getSoulDropCount(kind: 'watcher' | 'fleer' | 'charger' | 'spitter' | 'sentinel' | 'boss'): number {
-  if (kind === 'boss') return 10;
-  if (kind === 'sentinel') return 4;
-  if (kind === 'charger') return 3;
-  return 2;
-}
 
 export function computeLanternBonusDamage(soulsCollected: number): number {
   if (!Number.isFinite(soulsCollected) || soulsCollected <= 0) return 0;

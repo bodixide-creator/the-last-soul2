@@ -4,6 +4,7 @@ import { ALL_MEMORIES } from '../game/levels';
 import { UI_STRINGS } from '../game/localization';
 import { LETTER_PARCHMENT_URL, getSpritePack, onSpritePackReady } from '../game/spriteImages';
 import { WEAPONS, WEAPON_ORDER } from '../game/weapons';
+import { UnifiedDialogueBox } from './UnifiedDialogueBox';
 import type { HudSnapshot, Language, WeaponId } from '../game/types';
 
 interface GameHudProps {
@@ -17,6 +18,7 @@ interface GameHudProps {
   onAdvanceDialogue: () => void;
   onSelectWeapon: (id: WeaponId) => void;
   onMend: () => void;
+  onDismissChestPopup?: () => void;
 }
 
 export const GameHud: React.FC<GameHudProps> = ({
@@ -30,6 +32,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onAdvanceDialogue,
   onSelectWeapon,
   onMend,
+  onDismissChestPopup,
 }) => {
   const ui = UI_STRINGS[lang];
   const isRtl = lang === 'ar';
@@ -55,12 +58,22 @@ export const GameHud: React.FC<GameHudProps> = ({
         dir={isRtl ? 'rtl' : 'ltr'}
       >
         {hud.introPhase?.active && (
-          <p
+          <div
             style={{ opacity: hud.introPhase.opacity }}
-            className="font-display-auto text-center text-2xl md:text-3xl tracking-wide text-[#e8e3d8] max-w-2xl leading-relaxed"
+            className="text-center max-w-2xl space-y-4"
           >
-            {ui.introQuote}
-          </p>
+            <p className="font-mono text-[11px] tracking-[0.28em] text-[#c9b99b]/80 uppercase">
+              {isRtl ? 'الساعة ٠٣:٠٠ · غرفة هادئة' : '03:00 AM · A QUIET ROOM'}
+            </p>
+            <p className="font-display-auto text-2xl md:text-3xl tracking-wide text-[#f0e9dc] leading-relaxed">
+              {ui.introQuote}
+            </p>
+            <p className="text-sm md:text-base text-[#b9b0a1] leading-relaxed">
+              {isRtl
+                ? 'بعد رحيل والده، احتمى كريم بساعات العمل والصمت. وفي العاشرة والربع ليلة العاصفة، قلب هاتفه ولم يُجب.'
+                : 'After losing his father, Karim hid behind late shifts and silence. At 10:15 PM during the storm, he flipped his phone face-down.'}
+            </p>
+          </div>
         )}
       </div>
     );
@@ -145,7 +158,7 @@ export const GameHud: React.FC<GameHudProps> = ({
 
   return (
     <div className="fixed inset-0 pointer-events-none flex flex-col justify-between p-2.5 lg:p-5" dir={isRtl ? 'rtl' : 'ltr'}>
-      {/* Top Row: Vitality/Soul cluster (start) + Utility icons (end) */}
+      {/* Top Row: Vitality/Soul cluster (start) + Compact Stage Bar (center) + Utility icons (end) */}
       <div className="flex items-start justify-between gap-3">
         {/* Classic Retro Transparent Vitality & Soul Cluster with Side Hero Portrait (NO box background) */}
         <div className="flex items-start gap-2.5 lg:gap-3 drop-shadow-[0_2px_4px_rgba(0,0,0,0.92)]">
@@ -284,10 +297,95 @@ export const GameHud: React.FC<GameHudProps> = ({
           </div>
         </div>
 
-        {/* Center quiet objective text + Seal Gate puzzle rune pips */}
-        <div className="hidden md:flex flex-col items-center gap-1.5 pt-1 text-center">
+        {/* Center quiet objective text + Compact Stage Bar + Seal Gate puzzle rune pips */}
+        <div className="hidden sm:flex flex-col items-center gap-1.5 pt-1 text-center shrink-0">
+          {hud.stageMap && hud.mode === 'playing' && (
+            <div
+              data-testid="stage-map-bar"
+              dir="ltr"
+              aria-label={isRtl ? 'شريط تقدّم المرحلة' : 'Stage progress map'}
+              title={
+                isRtl
+                  ? 'المعالم: ذهبي (صندوق) · أزرق (ذكرى) · قرمزي (زعيم) · باب (خروج)'
+                  : 'Markers: Amber (Chest) · Blue (Memory) · Crimson (Boss) · Brass (Exit)'
+              }
+              className="relative w-40 md:w-52 lg:w-64 h-2 bg-[#090b10]/72 border border-[#c9b99b]/32 shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
+            >
+              {/* subtle hairline progress fill behind player */}
+              <div
+                className="absolute inset-y-0 left-0 bg-[#dfd4bd]/14"
+                style={{
+                  width: `${Math.max(0, Math.min(100, (hud.stageMap.playerX / Math.max(1, hud.stageMap.areaWidth)) * 100))}%`,
+                }}
+              />
+              {/* Memories */}
+              {hud.stageMap.memories.map((m, idx) => {
+                const pct = Math.max(2, Math.min(98, (m.x / Math.max(1, hud.stageMap!.areaWidth)) * 100));
+                return (
+                  <span
+                    key={`mem-${idx}`}
+                    className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full"
+                    style={{
+                      left: `${pct}%`,
+                      width: m.collected ? 3 : 5,
+                      height: m.collected ? 3 : 5,
+                      backgroundColor: m.collected ? 'rgba(158, 196, 230, 0.25)' : '#9ec4e6',
+                      boxShadow: m.collected ? undefined : '0 0 5px rgba(158, 196, 230, 0.75)',
+                    }}
+                  />
+                );
+              })}
+              {/* Chests */}
+              {hud.stageMap.chests.map((c, idx) => {
+                const pct = Math.max(2, Math.min(98, (c.x / Math.max(1, hud.stageMap!.areaWidth)) * 100));
+                return (
+                  <span
+                    key={`ch-${idx}`}
+                    className="absolute -top-0.5 -translate-x-1/2 rounded-[1px]"
+                    style={{
+                      left: `${pct}%`,
+                      width: c.opened ? 3 : 5,
+                      height: c.opened ? 3 : 5,
+                      backgroundColor: c.opened ? 'rgba(242, 201, 107, 0.28)' : '#f2c96b',
+                      boxShadow: c.opened ? undefined : '0 0 5px rgba(242, 201, 107, 0.85)',
+                    }}
+                  />
+                );
+              })}
+              {/* Undefeated boss tick */}
+              {hud.stageMap.bossX !== null && (
+                <span
+                  data-testid="stage-map-boss"
+                  className="absolute -top-1 -bottom-1 w-[3px] -translate-x-1/2 bg-[#d95b55]"
+                  style={{
+                    left: `${Math.max(2, Math.min(98, (hud.stageMap.bossX / Math.max(1, hud.stageMap.areaWidth)) * 100))}%`,
+                    boxShadow: '0 0 6px rgba(217, 91, 85, 0.9)',
+                  }}
+                />
+              )}
+              {/* Exit door tick */}
+              {hud.stageMap.exitX !== null && (
+                <span
+                  data-testid="stage-map-exit"
+                  className="absolute -top-1 -bottom-1 w-[3px] -translate-x-1/2 bg-[#e0c27d] border border-[#2c2214]/80"
+                  style={{
+                    left: `${Math.max(2, Math.min(98, (hud.stageMap.exitX / Math.max(1, hud.stageMap.areaWidth)) * 100))}%`,
+                  }}
+                />
+              )}
+              {/* Player diamond marker */}
+              <span
+                data-testid="stage-map-player"
+                className="absolute top-1/2 w-2.5 h-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 bg-[#f7f3ea] border border-[#0b0e14]"
+                style={{
+                  left: `${Math.max(1, Math.min(99, (hud.stageMap.playerX / Math.max(1, hud.stageMap.areaWidth)) * 100))}%`,
+                  boxShadow: '0 0 5px rgba(247, 243, 234, 0.85)',
+                }}
+              />
+            </div>
+          )}
           {!hud.areaBannerText && (
-            <p className="text-xs tracking-[0.12em] text-[#c8c4bc]/80">
+            <p className="hidden md:block text-xs tracking-[0.12em] text-[#c8c4bc]/80">
               {ui[hud.objectiveKey as keyof typeof ui] as string}
             </p>
           )}
@@ -449,6 +547,8 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
+      {/* Chests are now instant souls-only bursts (no lore popup) */}
+
       {/* Bottom Area: Boss Bar / Interact Prompt / Dialogue */}
       <div className="flex flex-col items-center gap-3 w-full">
         {/* Contextual Interact Hint */}
@@ -491,7 +591,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           </div>
         )}
 
-        {/* Crafted Ornate In-Game Dialogue Box */}
+        {/* Unified Ornate Gothic Dialogue Box */}
         {hud.dialogue && subtitles && hud.mode === 'dialogue' && (() => {
           const accent = speakerColor(hud.dialogue.speaker);
           const pack = getSpritePack();
@@ -504,84 +604,18 @@ export const GameHud: React.FC<GameHudProps> = ({
               ? heroPortraitUrl
               : undefined;
           return (
-            <button
-              type="button"
-              onClick={onAdvanceDialogue}
-              className="relative pointer-events-auto w-full max-w-3xl text-start px-5 py-4 md:px-6 md:py-5 border cursor-pointer animate-subtle-in flex items-end gap-4"
-              style={{
-                background:
-                  'linear-gradient(180deg, rgba(11, 14, 21, 0.92) 0%, rgba(6, 8, 13, 0.97) 100%)',
-                borderColor: `${accent}58`,
-                boxShadow: '0 10px 32px rgba(0,0,0,0.68)',
-              }}
-            >
-              {/* Ornate corner brackets */}
-              <span
-                className="absolute top-0 start-0 w-3 h-3 border-t-2 border-s-2 pointer-events-none"
-                style={{ borderColor: accent }}
-              />
-              <span
-                className="absolute top-0 end-0 w-3 h-3 border-t-2 border-e-2 pointer-events-none"
-                style={{ borderColor: accent }}
-              />
-              <span
-                className="absolute bottom-0 start-0 w-3 h-3 border-b-2 border-s-2 pointer-events-none"
-                style={{ borderColor: accent }}
-              />
-              <span
-                className="absolute bottom-0 end-0 w-3 h-3 border-b-2 border-e-2 pointer-events-none"
-                style={{ borderColor: accent }}
-              />
-
-              {dPortrait && (
-                <div
-                  className="hidden sm:flex shrink-0 w-16 h-16 md:w-20 md:h-20 items-end justify-center overflow-hidden border"
-                  style={{
-                    borderColor: `${accent}66`,
-                    background:
-                      'radial-gradient(circle at center, rgba(255,255,255,0.08) 0%, rgba(6,8,12,0.92) 100%)',
-                  }}
-                >
-                  <img
-                    src={dPortrait}
-                    alt=""
-                    className="w-full h-full object-contain game-canvas-pixel"
-                    style={{ transform: isRtl ? 'scaleX(-1)' : undefined }}
-                  />
-                </div>
-              )}
-
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-3 mb-1.5">
-                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                    {ui.speakers[hud.dialogue.speaker] && (
-                      <span
-                        className="font-display-auto text-xs md:text-sm font-semibold tracking-[0.14em] shrink-0"
-                        style={{ color: accent }}
-                      >
-                        {ui.speakers[hud.dialogue.speaker]}
-                      </span>
-                    )}
-                    <span
-                      className="flex-1 h-px opacity-30"
-                      style={{ backgroundColor: accent }}
-                    />
-                  </div>
-                  <span className="text-[10px] text-[#a59f94] tracking-wide shrink-0">
-                    {ui.skipHint}
-                  </span>
-                </div>
-                <p className="text-base md:text-lg leading-relaxed text-[#f5efe2] min-h-[1.8em]">
-                  {hud.dialogue.visibleText}
-                  {!hud.dialogue.complete && (
-                    <span
-                      className="inline-block w-1.5 h-4 align-middle ms-1 animate-caret"
-                      style={{ backgroundColor: accent }}
-                    />
-                  )}
-                </p>
-              </div>
-            </button>
+            <UnifiedDialogueBox
+              speaker={ui.speakers[hud.dialogue.speaker] ?? ''}
+              speakerColor={accent}
+              portraitSpeakerId={hud.dialogue.speaker}
+              portraitUrl={dPortrait}
+              text={hud.dialogue.visibleText}
+              complete={hud.dialogue.complete}
+              lang={lang}
+              hintText={ui.skipHint}
+              onAdvance={onAdvanceDialogue}
+              testId="part1-dialogue-box"
+            />
           );
         })()}
       </div>

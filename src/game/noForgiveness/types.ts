@@ -347,6 +347,7 @@ export interface NfSnapshot {
   activeScene: NfActiveScene | null;
   activeAudioLog: AudioLogDef | null;
   collectedLogsCount: number;
+  collectedAudioLogIds: string[];
   totalLogsCount: number;
   flashQuote: string | null;
   openingLines: string[];
@@ -359,4 +360,7 @@ export interface NfSnapshot {
   isElevatorMessage: string | null;
   puzzleHint: string | null;
   controllerConnected: boolean;
+  inputDevice: 'keyboard' | 'ps' | 'xbox';
+  counterReady: boolean;
+  parryActive: boolean;
 }

@@ -7,6 +7,7 @@ import type { Language } from '../game/types';
 
 const KEYPAD_BG_URL = '/src/assets/images/nf_keypad_bg_1797980866135.jpg';
 const KEYPAD_PANEL_URL = '/src/assets/images/nf_keypad_panel_1797980865442.jpg';
+const ENDING_EYE_GLITCH_BG = '/src/assets/images/ending_eye_glitch_1798172697360.jpg';
 
 const AMBIENT_MOTES = [
   { left: '12%', bottom: '18%', size: 3, delay: '0s', dur: '8s' },
@@ -87,9 +88,13 @@ export const PostEndingGateModal: React.FC<{
   lang: Language;
   onStayIllusion: () => void;
   onUnlockedEnter: () => void;
-}> = ({ lang, onStayIllusion, onUnlockedEnter }) => {
+  onEnterWayBack?: () => void;
+}> = ({ lang, onStayIllusion, onUnlockedEnter, onEnterWayBack }) => {
   const isRtl = lang === 'ar';
-  const [step, setStep] = useState<'choice' | 'keypad' | 'accepted'>('choice');
+  const [step, setStep] = useState<'eye_glitch' | 'choice' | 'keypad' | 'accepted'>('eye_glitch');
+  const [glitchPhaseIdx, setGlitchPhaseIdx] = useState(0);
+  const [canSkipEye, setCanSkipEye] = useState(false);
+  const [eyeImgFailed, setEyeImgFailed] = useState(false);
   const [code, setCode] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [shake, setShake] = useState(false);
@@ -138,12 +143,15 @@ export const PostEndingGateModal: React.FC<{
 
   const playLockTone = (kind: 'key' | 'error' | 'unlock') => {
     try {
+      const ua = (navigator as unknown as { userActivation?: { hasBeenActive: boolean } }).userActivation;
+      if (ua && !ua.hasBeenActive) return;
       const AudioCtor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtor) return;
       if (!audioCtxRef.current) audioCtxRef.current = new AudioCtor();
       const ctx = audioCtxRef.current;
       if (ctx.state === 'suspended') {
-        void ctx.resume();
+        void ctx.resume().catch(() => {});
+        return;
       }
       const now = ctx.currentTime;
       const osc = ctx.createOscillator();
@@ -180,6 +188,94 @@ export const PostEndingGateModal: React.FC<{
       // ignore blocked Web Audio errors
     }
   };
+
+  const playGlitchBurst = () => {
+    try {
+      const ua = (navigator as unknown as { userActivation?: { hasBeenActive: boolean } }).userActivation;
+      if (ua && !ua.hasBeenActive) return;
+      const AudioCtor =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtor) return;
+      if (!audioCtxRef.current) audioCtxRef.current = new AudioCtor();
+      const ctx = audioCtxRef.current;
+      if (ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+        return;
+      }
+      const now = ctx.currentTime;
+
+      // Deep sub-bass drop beneath the cracked eye
+      const sub = ctx.createOscillator();
+      const subGain = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(92, now);
+      sub.frequency.exponentialRampToValueAtTime(34, now + 1.45);
+      subGain.gain.setValueAtTime(0.001, now);
+      subGain.gain.linearRampToValueAtTime(0.11, now + 0.18);
+      subGain.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
+      sub.connect(subGain);
+      subGain.connect(ctx.destination);
+      sub.start(now);
+      sub.stop(now + 1.55);
+
+      // Brief filtered white-noise tear burst synchronized to the flash
+      const dur = 0.24;
+      const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < ch.length; i++) {
+        ch[i] = (Math.random() * 2 - 1) * (i % 90 < 45 ? 1 : 0.35);
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = buf;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1400, now);
+      filter.frequency.exponentialRampToValueAtTime(420, now + dur);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.048, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      noise.connect(filter);
+      filter.connect(ng);
+      ng.connect(ctx.destination);
+      noise.start(now + 0.55);
+    } catch {
+      // ignore blocked Web Audio errors
+    }
+  };
+
+  useEffect(() => {
+    if (step !== 'eye_glitch') return;
+    playGlitchBurst();
+    const skipTimer = window.setTimeout(() => setCanSkipEye(true), 700);
+    const t1 = window.setTimeout(() => setGlitchPhaseIdx(1), 900);
+    const t2 = window.setTimeout(() => {
+      setGlitchPhaseIdx(2);
+      playLockTone('error');
+    }, 1780);
+    const t3 = window.setTimeout(() => setGlitchPhaseIdx(3), 2450);
+    const finishTimer = window.setTimeout(() => setStep('choice'), 3200);
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') {
+        if (Date.now() > 0) setStep('choice');
+      }
+    };
+    const keyAttach = window.setTimeout(() => {
+      window.addEventListener('keydown', onKey);
+    }, 700);
+
+    return () => {
+      window.clearTimeout(skipTimer);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+      window.clearTimeout(finishTimer);
+      window.clearTimeout(keyAttach);
+      window.removeEventListener('keydown', onKey);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
 
   const submitCode = (candidate: string) => {
     if (validateSecretPassword(candidate)) {
@@ -281,6 +377,84 @@ export const PostEndingGateModal: React.FC<{
         ))}
     </>
   );
+
+  if (step === 'eye_glitch') {
+    const flashQuotes = isRtl
+      ? ['', '١٠:١٥', 'كنتُ أنتظرك', 'لا تنسَ']
+      : ['', '10:15', 'I WAS WAITING', 'DO NOT FORGET'];
+    const activeQuote = flashQuotes[glitchPhaseIdx] ?? '';
+
+    return (
+      <div
+        dir={isRtl ? 'rtl' : 'ltr'}
+        data-testid="nf-eye-glitch-sequence"
+        onClick={() => {
+          if (canSkipEye) setStep('choice');
+        }}
+        className={`fixed inset-0 z-[95] bg-[#020203] flex items-center justify-center overflow-hidden select-none ${
+          canSkipEye ? 'cursor-pointer' : 'cursor-default'
+        }`}
+      >
+        {/* Cracked Ash-and-Silver Pixel-Art Eye matching The Last Soul */}
+        {!eyeImgFailed ? (
+          <img
+            src={ENDING_EYE_GLITCH_BG}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            onError={() => setEyeImgFailed(true)}
+            className="nf-eye-sequence pointer-events-none absolute inset-0 w-full h-full object-cover object-center game-canvas-pixel"
+          />
+        ) : (
+          <div
+            aria-hidden="true"
+            className="nf-eye-sequence pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,#7a746c_0%,#1c191a_36%,#020203_75%)]"
+          />
+        )}
+
+        {/* Horizontal scanline & chromatic tear bars */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(0deg,rgba(0,0,0,0.28)_0px,rgba(0,0,0,0.28)_2px,transparent_2px,transparent_5px)]"
+        />
+        <div
+          aria-hidden="true"
+          className="nf-scan-tear pointer-events-none absolute left-0 right-0 top-[28%] h-3 bg-[#c84a4a]/22 mix-blend-screen"
+        />
+        <div
+          aria-hidden="true"
+          className="nf-scan-tear pointer-events-none absolute left-0 right-0 top-[54%] h-2 bg-[#d4dfe8]/25 mix-blend-screen"
+          style={{ animationDelay: '180ms' }}
+        />
+        <div
+          aria-hidden="true"
+          className="nf-scan-tear pointer-events-none absolute left-0 right-0 top-[71%] h-4 bg-[#9a2e2e]/26 mix-blend-screen"
+          style={{ animationDelay: '360ms' }}
+        />
+
+        {/* Memory flash typography with chromatic RGB echo */}
+        {activeQuote && (
+          <div className="relative z-10 px-6 text-center pointer-events-none">
+            <p className="nf-rgb-echo font-display-auto text-3xl sm:text-6xl font-semibold tracking-[0.22em] text-[#f4ede2] drop-shadow-[0_0_24px_rgba(180,48,48,0.65)]">
+              {activeQuote}
+            </p>
+          </div>
+        )}
+
+        {/* Blinding warm-silver flash cut leading cleanly to the gate */}
+        <div
+          aria-hidden="true"
+          className="nf-gate-flash pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,#f6f1e7_0%,#e2d6c6_55%,#b83c3c_100%)]"
+        />
+
+        {canSkipEye && (
+          <span className="absolute bottom-6 inset-x-0 text-center text-[11px] tracking-[0.22em] text-[#b4aaa0]/65 pointer-events-none">
+            {isRtl ? 'اضغط للمتابعة' : 'CLICK TO CONTINUE'}
+          </span>
+        )}
+      </div>
+    );
+  }
 
   if (step === 'accepted') {
     return (
@@ -387,7 +561,7 @@ export const PostEndingGateModal: React.FC<{
                   <p
                     role="alert"
                     data-testid="nf-keypad-error"
-                    className="text-[11px] sm:text-xs text-[#ea7a7a] tracking-wide font-medium drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
+                    className="nf-rgb-echo text-[11px] sm:text-xs text-[#f08484] tracking-wide font-medium drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
                   >
                     {errorMsg}
                   </p>
@@ -486,7 +660,17 @@ export const PostEndingGateModal: React.FC<{
           {isRtl ? NF_POST_ENDING_GATE.promptAr : NF_POST_ENDING_GATE.promptEn}
         </p>
 
-        <div className="flex flex-col sm:flex-row items-center gap-4">
+        <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3.5">
+          {onEnterWayBack && (
+            <button
+              type="button"
+              data-testid="nf-enter-wayback-btn"
+              onClick={onEnterWayBack}
+              className="px-7 py-3 text-sm tracking-[0.08em] border border-[#d6b97c]/75 bg-[#2a2114]/92 text-[#fff0c8] hover:bg-[#3d301d] focus-visible:outline-2 focus-visible:outline-[#c9b99b] focus-visible:outline-offset-2 transition-colors cursor-pointer whitespace-nowrap shadow-[0_0_20px_rgba(214,185,124,0.16)]"
+            >
+              {isRtl ? 'الفصل الثاني · طريق العودة' : 'Part II · The Way Back'}
+            </button>
+          )}
           <button
             type="button"
             onClick={onStayIllusion}
@@ -498,7 +682,7 @@ export const PostEndingGateModal: React.FC<{
             type="button"
             data-testid="nf-wake-truth-btn"
             onClick={() => setStep('keypad')}
-            className="px-7 py-3 text-sm tracking-[0.08em] border border-[#a83a3a] bg-[#2a1012]/90 text-[#f5efe4] hover:bg-[#44161a] focus-visible:outline-2 focus-visible:outline-[#c9b99b] focus-visible:outline-offset-2 transition-colors cursor-pointer whitespace-nowrap"
+            className="px-7 py-3 text-sm tracking-[0.08em] border border-[#a83a3a] bg-[#2a1012]/90 text-[#f5efe4] hover:bg-[#44161a] focus-visible:outline-2 focus-visible:outline-[#c9b99b] focus-visible:outline-offset-2 transition-colors cursor-pointer whitespace-nowrap shadow-[0_0_18px_rgba(168,58,58,0.22)]"
           >
             {isRtl ? NF_POST_ENDING_GATE.wakeTruthAr : NF_POST_ENDING_GATE.wakeTruthEn}
           </button>

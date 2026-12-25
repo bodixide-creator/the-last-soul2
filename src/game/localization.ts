@@ -8,6 +8,7 @@ export interface UiStrings {
   loadGame: string;
   settings: string;
   credits: string;
+  wayBack: string;
   memories: string;
   quit: string;
   resume: string;
@@ -23,6 +24,11 @@ export interface UiStrings {
   back: string;
   emptySlot: string;
   slotLabel: string;
+  chooseSlotTitle: string;
+  startHere: string;
+  climbHint: string;
+  callLiftHint: string;
+  rideLiftHint: string;
   playtime: string;
   progress: string;
   saved: string;
@@ -148,6 +154,31 @@ export interface UiStrings {
   bagWeaponsTab: string;
   bagMemoriesTab: string;
   bagItemsTab: string;
+  bagBestiaryTab: string;
+  chestOpenPrompt: string;
+  chestOpenedToast: string;
+  bestiaryHpLabel: string;
+  bestiaryDmgLabel: string;
+  bestiaryDefeatedLabel: string;
+  bestiaryTacticLabel: string;
+  bestiaryLockedHint: string;
+  bestiaryEnemiesGroup: string;
+  bestiaryBossesGroup: string;
+  bestiaryUnlockedToast: string;
+  chestRewardSouls: string;
+  chestRewardHeal: string;
+  chestContinueBtn: string;
+  museumMasteredBadge: string;
+  soundMuteLabel: string;
+  soundUnmuteLabel: string;
+  chaptersTitle: string;
+  achievementsTitle: string;
+  jukeboxTitle: string;
+  chestsLabel: string;
+  bestiaryLabel: string;
+  replayLabel: string;
+  lockedLabel: string;
+  nowPlayingLabel: string;
   equipLabel: string;
   equippedLabel: string;
   undiscoveredLabel: string;
@@ -177,6 +208,7 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     loadGame: 'Load Game',
     settings: 'Settings',
     credits: 'Credits',
+    wayBack: 'The Way Back',
     memories: 'Memories',
     quit: 'Quit',
     resume: 'Resume',
@@ -185,13 +217,18 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     returnToMenu: 'Main Menu',
     paused: 'Paused',
     overwriteTitle: 'Begin a new journey?',
-    overwriteBody: 'Existing progress in slot 1 will be replaced when you start a new game.',
+    overwriteBody: 'Existing progress in this save slot will be replaced when you start a new game.',
     confirm: 'Begin',
     cancel: 'Cancel',
     close: 'Close',
     back: 'Back',
     emptySlot: 'Empty Slot',
     slotLabel: 'Slot',
+    chooseSlotTitle: 'Choose a Save Slot',
+    startHere: 'Start',
+    climbHint: 'Climb',
+    callLiftHint: 'Call Lift',
+    rideLiftHint: 'Ride Lift',
     playtime: 'Time',
     progress: 'Progress',
     saved: 'Saved',
@@ -259,7 +296,7 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     hpLabel: 'VITALITY',
     soulLabel: 'SOUL',
     phaseLabel: 'PHASE',
-    introQuote: 'When was the last time you honestly told someone you were not okay?',
+    introQuote: 'Two years of late shifts. One missed call at 10:15 PM. Tonight, you finally walk back into what you buried.',
     endingQuote1: 'You do not have to hide from the morning to prove you loved them.',
     endingQuote2: 'Open the curtains. Answer your friends. Let yourself begin again.',
     endingQuote3: 'Some things never leave us. We just learn to carry them differently.',
@@ -317,6 +354,31 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     bagWeaponsTab: 'Weapons',
     bagMemoriesTab: 'Memories',
     bagItemsTab: 'Items',
+    bagBestiaryTab: 'Bestiary',
+    chestOpenPrompt: 'Open Chest',
+    chestOpenedToast: 'Opened',
+    bestiaryHpLabel: 'HP',
+    bestiaryDmgLabel: 'DMG',
+    bestiaryDefeatedLabel: 'Defeated',
+    bestiaryTacticLabel: 'Tactic',
+    bestiaryLockedHint: 'Encounter this shadow to record its entry.',
+    bestiaryEnemiesGroup: 'Wandering Echoes',
+    bestiaryBossesGroup: 'Shadow Bosses',
+    bestiaryUnlockedToast: 'Bestiary updated',
+    chestRewardSouls: 'Souls',
+    chestRewardHeal: 'Health',
+    chestContinueBtn: 'Continue',
+    museumMasteredBadge: 'Mastered',
+    soundMuteLabel: 'Mute',
+    soundUnmuteLabel: 'Unmute',
+    chaptersTitle: 'Chapters',
+    achievementsTitle: 'Achievements',
+    jukeboxTitle: 'Jukebox',
+    chestsLabel: 'Chests',
+    bestiaryLabel: 'Bestiary',
+    replayLabel: 'Enter Chapter',
+    lockedLabel: 'Reach this stage to unlock',
+    nowPlayingLabel: 'Playing',
     equipLabel: 'Equip',
     equippedLabel: 'Equipped',
     undiscoveredLabel: 'Undiscovered',
@@ -373,6 +435,7 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     loadGame: 'تحميل حفظ',
     settings: 'الإعدادات',
     credits: 'فريق العمل',
+    wayBack: 'طريق العودة',
     memories: 'الذكريات',
     quit: 'خروج',
     resume: 'استئناف',
@@ -381,13 +444,18 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     returnToMenu: 'القائمة الرئيسية',
     paused: 'إيقاف مؤقت',
     overwriteTitle: 'هل تريد بدء رحلة جديدة؟',
-    overwriteBody: 'سيتم استبدال التقدم المحفوظ في الخانة الأولى عند بدء لعبة جديدة.',
+    overwriteBody: 'سيتم استبدال التقدم المحفوظ في هذه الخانة عند بدء لعبة جديدة.',
     confirm: 'ابدأ',
     cancel: 'إلغاء',
     close: 'إغلاق',
     back: 'رجوع',
     emptySlot: 'خانة فارغة',
     slotLabel: 'الخانة',
+    chooseSlotTitle: 'اختر خانة الحفظ',
+    startHere: 'ابدأ هنا',
+    climbHint: 'تسلّق',
+    callLiftHint: 'استدعاء المصعد',
+    rideLiftHint: 'استقلال المصعد',
     playtime: 'الوقت',
     progress: 'التقدم',
     saved: 'تم الحفظ',
@@ -455,7 +523,7 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     hpLabel: 'الحياة',
     soulLabel: 'الروح',
     phaseLabel: 'المرحلة',
-    introQuote: 'متى كانت آخر مرة أخبرت فيها أحدًا بصدق أنك لست بخير؟',
+    introQuote: 'عامان من المناوبات المتأخرة، ومكالمة واحدة لم تُجب عند العاشرة والربع. الليلة تعود أخيرًا إلى ما دفنته.',
     endingQuote1: 'لست مضطرًا للاختباء من الصباح لتثبت أنك ما زلت تحبهم.',
     endingQuote2: 'افتح الستائر. أجب صديقك. واسمح لنفسك بأن تبدأ من جديد.',
     endingQuote3: 'بعض الأشياء لا تغادرنا أبدًا... نحن فقط نتعلم كيف نحملها بطريقة مختلفة.',
@@ -513,6 +581,31 @@ export const UI_STRINGS: Record<Language, UiStrings> = {
     bagWeaponsTab: 'الأسلحة',
     bagMemoriesTab: 'الذكريات',
     bagItemsTab: 'الأغراض',
+    bagBestiaryTab: 'الدليل',
+    chestOpenPrompt: 'افتح الصندوق',
+    chestOpenedToast: 'تمّ فتح',
+    bestiaryHpLabel: 'الصحة',
+    bestiaryDmgLabel: 'الضرر',
+    bestiaryDefeatedLabel: 'المهزومون',
+    bestiaryTacticLabel: 'الأسلوب',
+    bestiaryLockedHint: 'واجِه هذا الطيف لتسجيل بياناته في الدليل.',
+    bestiaryEnemiesGroup: 'الأطياف الهائمة',
+    bestiaryBossesGroup: 'زعماء الظلال',
+    bestiaryUnlockedToast: 'أُضيف إلى الدليل',
+    chestRewardSouls: 'أرواح',
+    chestRewardHeal: 'صحة',
+    chestContinueBtn: 'متابعة',
+    museumMasteredBadge: 'مُكتمل',
+    soundMuteLabel: 'كتم الصوت',
+    soundUnmuteLabel: 'تشغيل الصوت',
+    chaptersTitle: 'الفصول',
+    achievementsTitle: 'الإنجازات',
+    jukeboxTitle: 'الموسيقى',
+    chestsLabel: 'الصناديق',
+    bestiaryLabel: 'الدليل',
+    replayLabel: 'ابدأ الفصل',
+    lockedLabel: 'صِل إلى هذه المرحلة لفتحها',
+    nowPlayingLabel: 'يُعزف الآن',
     equipLabel: 'تجهيز',
     equippedLabel: 'مُجهز',
     undiscoveredLabel: 'غير مكتشف',
@@ -647,14 +740,13 @@ export const DIALOGUES: Record<string, DialogueLine[]> = {
   love_station: [
     { speaker: 'hero', mood: 'neutral', en: 'You waited here for me that night… didn’t you?', ar: 'انتظرتِ هنا من أجلي تلك الليلة… أليس كذلك؟' },
     { speaker: 'love', mood: 'sad', en: 'Your mother and I drove out in the rain so you would not have to walk home late.', ar: 'خرجنا أنا ووالدتك تحت المطر لنقلك حتى لا تعود وحدك في وقت متأخر.' },
-    { speaker: 'hero', mood: 'sad', en: 'I saw your call. I kept working… I thought I only needed five more minutes.', ar: 'رأيت اتصالكِ. وبقيت أعمل… ظننت أنني أحتاج خمس دقائق فقط.' },
-    { speaker: 'love', mood: 'gentle', en: 'I know. You were tired. You just did not know how to stop.', ar: 'أعرف. كنت متعبًا، ولم تكن تعرف كيف تتوقف.' },
+    { speaker: 'love', mood: 'gentle', en: 'Check the stopped phone near the end of the platform when you are ready.', ar: 'تفقّد الهاتف المتوقف قرب نهاية الرصيف حين تكون مستعدًا.' },
   ],
 
   // ===== CH. 5: PALE VALLEY — ENVY (Comparison & deleting photos) =====
   love_valley: [
-    { speaker: 'hero', mood: 'sad', en: 'Why are so many photos torn or deleted down here?', ar: 'لماذا توجد كل هذه الصور الممزقة والمحذوفة هنا؟' },
-    { speaker: 'love', mood: 'sad', en: 'You used to stare at other people’s lives online and decide you were falling behind.', ar: 'كنت تنظر إلى حياة الآخرين طوال الوقت، وتظن أنك أقل منهم أو متأخر عنهم.' },
+    { speaker: 'hero', mood: 'sad', en: 'Why does the air down here feel heavier the farther I walk?', ar: 'لماذا يبدو الهواء هنا أثقل كلما تابعت السير؟' },
+    { speaker: 'love', mood: 'sad', en: 'Because you carried a quiet fear that you were always falling behind everyone else.', ar: 'لأنك كنت تحمل خوفًا صامتًا بأنك متأخر دائمًا عن الآخرين.' },
     { speaker: 'hero', mood: 'sad', en: 'I kept wishing I had enough to feel proud… even for one day.', ar: 'كنت أتمنى أن أملك ما يجعلني أشعر بالرضا… ولو ليوم واحد.' },
     { speaker: 'love', mood: 'gentle', en: 'You never needed to become someone else for me to stay.', ar: 'لم تكن بحاجة أبدًا لأن تصبح شخصًا آخر كي أبقى بجانبك.' },
   ],
@@ -675,10 +767,9 @@ export const DIALOGUES: Record<string, DialogueLine[]> = {
 
   // ===== CH. 6: SILENT SWAMP — APATHY (Hospital morning, curtains closed, voicemails) =====
   love_swamp: [
-    { speaker: 'hero', mood: 'whisper', en: 'White light. Cold sheets. I remember waking up alone in a hospital room.', ar: 'ضوء أبيض… سرير بارد. أتذكر أنني استيقظت وحدي في غرفة مستشفى.' },
-    { speaker: 'love', mood: 'sad', en: 'When you got home, you shut the curtains and let the phone ring until it stopped.', ar: 'حين عدت إلى البيت، أغلقت الستائر وتركت الهاتف يرن حتى صمت.' },
-    { speaker: 'hero', mood: 'sad', en: 'I could not delete your voicemails. I just kept replaying them in the dark.', ar: 'لم أستطع حذف رسائلكِ الصوتية. كنت أعيد سماعها في الظلام فقط.' },
+    { speaker: 'hero', mood: 'sad', en: 'I thought I had become cold… pushing everyone away like that.', ar: 'ظننت أنني أصبحت قاسيًا… أدفع الجميع بعيدًا عني هكذا.' },
     { speaker: 'love', mood: 'gentle', en: 'You were not cold, Karim. You were just completely worn out.', ar: 'لم تكن بارد القلب يا كريم. كنت فقط مستنزفًا بالكامل.' },
+    { speaker: 'love', mood: 'gentle', en: 'Face the stillness ahead. What you kept locked away is waiting inside the fortress.', ar: 'واجه السكون الذي أمامك. فما أخفيته عن نفسك ينتظرك داخل القلعة.' },
   ],
   boss_apathy_pre: [
     { speaker: 'apathy', mood: 'whisper', en: 'Close the curtains. Do not go outside. It hurts less when you feel nothing.', ar: 'أغلق الستائر. لا تخرج. الألم أقل حين لا تشعر بشيء.' },

@@ -367,6 +367,41 @@ export interface ObstacleDef {
   damage?: number;
 }
 
+export interface LadderDef {
+  id: string;
+  x: number; // left edge of ladder
+  w: number; // width (typically 34..40px)
+  topY: number; // top rung / upper ledge Y
+  bottomY: number; // ground floor Y
+  style: 'wood' | 'iron' | 'brass';
+}
+
+export interface ElevatorDef {
+  id: string;
+  x: number; // start X (left edge)
+  y: number; // start floor surface Y
+  endX: number; // destination X
+  endY: number; // destination floor surface Y
+  w: number;
+  h: number;
+  speed: number; // px/s
+  style: 'iron' | 'stone' | 'brass';
+}
+
+export interface ElevatorRuntime {
+  def: ElevatorDef;
+  x: number;
+  y: number;
+  prevX: number;
+  prevY: number;
+  /** 0 = at start (x,y), 1 = at end (endX,endY) */
+  t: number;
+  targetT: 0 | 1;
+  moving: boolean;
+  /** 0 = doors closed, 1 = doors fully open */
+  doorOpen: number;
+}
+
 export interface BossDef {
   id: BossId;
   spawnX: number;
@@ -435,6 +470,9 @@ export interface SaveSlotData {
   activeWeaponId?: WeaponId;
   activatedPuzzleNodes?: string[];
   soulsCollected?: number;
+  openedChests?: string[];
+  encounteredEnemies?: string[];
+  defeatedEnemyCounts?: Record<string, number>;
   savedAt: string;
   thumbnail: string; // data URL
   version: number;
@@ -483,6 +521,14 @@ export interface HudSnapshot {
     text: string;
     kind?: 'photo' | 'letter' | 'object' | 'echo';
   } | null;
+  chestPopup: {
+    id: string;
+    style: 'wood' | 'iron' | 'gilded';
+    title: string;
+    text: string;
+    souls: number;
+    healHp: number;
+  } | null;
   collectedMemories: string[];
   defeatedBosses: BossId[];
   playtimeSeconds: number;
@@ -513,6 +559,17 @@ export interface HudSnapshot {
   soulsCollected: number;
   lanternBonusDamage: number;
   canMend: boolean;
+  openedChests: string[];
+  encounteredEnemies: string[];
+  defeatedEnemyCounts: Record<string, number>;
+  stageMap?: {
+    areaWidth: number;
+    playerX: number;
+    exitX: number | null;
+    bossX: number | null;
+    chests: Array<{ x: number; opened: boolean }>;
+    memories: Array<{ x: number; collected: boolean }>;
+  } | null;
 }
 
 export interface PlayerAnimState {

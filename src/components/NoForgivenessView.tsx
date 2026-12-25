@@ -1,11 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Headphones, Pause, Volume2, VolumeX } from 'lucide-react';
+import { Headphones, Lock, Pause, Play, Volume2, VolumeX, X } from 'lucide-react';
 import { NoForgivenessEngine } from '../game/noForgiveness/engine';
 import { NF_STAGES_LIST } from '../game/noForgiveness/stages';
-import { NF_POST_ENDING_GATE, NF_SPEAKER_NAMES } from '../game/noForgiveness/story';
+import { NF_AUDIO_LOGS, NF_POST_ENDING_GATE, NF_SPEAKER_NAMES } from '../game/noForgiveness/story';
 import type { NfSnapshot, SecretStageId } from '../game/noForgiveness/types';
 import type { GameSettings, HudSnapshot } from '../game/types';
+import { AudioTapePlayer } from './AudioTapePlayer';
 import { MobileControls } from './MobileControls';
+import { UnifiedDialogueBox } from './UnifiedDialogueBox';
+import { getInputGlyphs } from '../game/systems/inputGlyphs';
 
 const INITIAL_NF_SNAP: NfSnapshot = {
   phase: 'opening_black',
@@ -25,6 +28,7 @@ const INITIAL_NF_SNAP: NfSnapshot = {
   activeScene: null,
   activeAudioLog: null,
   collectedLogsCount: 0,
+  collectedAudioLogIds: [],
   totalLogsCount: 8,
   flashQuote: null,
   openingLines: [],
@@ -37,6 +41,9 @@ const INITIAL_NF_SNAP: NfSnapshot = {
   isElevatorMessage: null,
   puzzleHint: null,
   controllerConnected: false,
+  inputDevice: 'keyboard',
+  counterReady: false,
+  parryActive: false,
 };
 
 export const NoForgivenessView: React.FC<{
@@ -49,6 +56,7 @@ export const NoForgivenessView: React.FC<{
   const engineRef = useRef<NoForgivenessEngine | null>(null);
   const [snap, setSnap] = useState<NfSnapshot>({ ...INITIAL_NF_SNAP, lang: settings.language });
   const [showStageSelect, setShowStageSelect] = useState(false);
+  const [showTapeArchive, setShowTapeArchive] = useState(false);
 
   const isRtl = settings.language === 'ar';
 
@@ -90,6 +98,7 @@ export const NoForgivenessView: React.FC<{
     dialogue: null,
     cutscene: null,
     memoryPopup: null,
+    chestPopup: null,
     collectedMemories: [],
     defeatedBosses: [],
     playtimeSeconds: 0,
@@ -111,6 +120,9 @@ export const NoForgivenessView: React.FC<{
     soulsCollected: 0,
     lanternBonusDamage: 0,
     canMend: false,
+    openedChests: [],
+    encounteredEnemies: [],
+    defeatedEnemyCounts: {},
   };
 
   const activeLine = snap.activeScene ? snap.activeScene.lines[snap.activeScene.lineIndex] : null;
@@ -156,11 +168,24 @@ export const NoForgivenessView: React.FC<{
             </div>
             <div className="flex items-center gap-3 text-[10px] tracking-[0.2em] text-[#b4aeb0]/75 uppercase">
               <span>{snap.stageIndex} / 8 · {snap.stageTitle}</span>
-              <span className="flex items-center gap-1">
-                <Headphones className="w-3 h-3 text-[#9a3a3a]" />
-                {snap.collectedLogsCount}/{snap.totalLogsCount}
-              </span>
+              <button
+                type="button"
+                data-testid="nf-open-tapes-btn"
+                onClick={() => setShowTapeArchive(true)}
+                className="pointer-events-auto flex items-center gap-1.5 px-2 py-0.5 border border-[#726b6e]/30 bg-[#0c0b0e]/75 hover:border-[#b44c4c] hover:text-[#f0e6d8] transition-colors cursor-pointer"
+              >
+                <Headphones className="w-3 h-3 text-[#b44c4c]" />
+                <span>{snap.collectedLogsCount}/{snap.totalLogsCount}</span>
+              </button>
             </div>
+            {snap.counterReady && (
+              <div
+                data-testid="nf-counter-ready-badge"
+                className="self-start px-2.5 py-0.5 border border-[#f5d47a]/75 bg-[#2a210c]/90 text-[10px] tracking-[0.2em] uppercase text-[#ffe49c]"
+              >
+                {isRtl ? 'ضربة مرتدة جاهزة · ×2.2' : 'COUNTER READY · ×2.2'}
+              </div>
+            )}
           </div>
 
           <div className="pointer-events-auto flex items-center gap-2">
@@ -230,14 +255,23 @@ export const NoForgivenessView: React.FC<{
           className="pointer-events-none fixed inset-x-0 top-20 flex flex-col items-center text-center transition-opacity duration-500"
           style={{ opacity: snap.bannerAlpha }}
         >
-          <span className="text-[10px] tracking-[0.34em] text-[#b04a4a] uppercase mb-1">
+          <span
+            className="text-[10px] tracking-[0.34em] text-[#cf5d5d] uppercase mb-1"
+            style={{ textShadow: '0 2px 10px rgba(0,0,0,0.95), 0 0 2px rgba(0,0,0,0.9)' }}
+          >
             {snap.bannerSub}
           </span>
-          <h2 className="text-2xl sm:text-3xl tracking-[0.14em] text-[#ebe4d8] font-light">
+          <h2
+            className="text-2xl sm:text-3xl tracking-[0.14em] text-[#f2ece0] font-light"
+            style={{ textShadow: '0 3px 16px rgba(0,0,0,0.95), 0 1px 3px rgba(0,0,0,0.95)' }}
+          >
             {snap.bannerText}
           </h2>
           {snap.psychCaption && (
-            <span className="text-[10px] tracking-[0.28em] text-[#8d8886] mt-2">
+            <span
+              className="text-[10px] tracking-[0.28em] text-[#d1cbc2] mt-2"
+              style={{ textShadow: '0 2px 10px rgba(0,0,0,0.98), 0 0 3px rgba(0,0,0,0.95)' }}
+            >
               {snap.psychCaption}
             </span>
           )}
@@ -265,93 +299,41 @@ export const NoForgivenessView: React.FC<{
         </div>
       )}
 
-      {/* Cinematic Dialogue Box + Tone-Shifting Optional Choices */}
+      {/* Unified Ornate Gothic Dialogue Box (identical across Part I, Part II & Season 2) */}
       {(snap.phase === 'scene' || snap.phase === 'ending_room') && snap.activeScene && (
         <div
           data-testid="nf-dialogue-box"
-          className="fixed inset-x-0 bottom-0 p-4 sm:p-8 flex justify-center bg-gradient-to-t from-[#040406] via-[#040406]/80 to-transparent"
+          className="fixed inset-x-0 bottom-0 p-4 sm:p-8 flex justify-center bg-gradient-to-t from-[#040406] via-[#040406]/80 to-transparent pointer-events-none"
         >
-          <div className="w-full max-w-3xl border border-[#726b6e]/35 bg-[#0b0a0d]/95 p-5 sm:p-6 shadow-2xl">
-            <div className="flex items-center justify-between mb-2">
-              <span
-                className="text-xs tracking-[0.22em] font-semibold uppercase"
-                style={{ color: activeSpeakerMeta.color }}
-              >
-                {isRtl ? activeSpeakerMeta.ar : activeSpeakerMeta.en}
-              </span>
-              {snap.phase !== 'ending_room' && (
-                <button
-                  type="button"
-                  onClick={() => engineRef.current?.skipScene()}
-                  className="text-[11px] tracking-[0.14em] text-[#88827e] hover:text-[#dcd4c8] cursor-pointer"
-                >
-                  {isRtl ? 'تخطي' : 'SKIP'}
-                </button>
-              )}
-            </div>
-
-            <p className="text-base sm:text-lg text-[#ece5da] leading-relaxed min-h-[3.2rem]">
-              {visibleText}
-            </p>
-
-            {/* Branching tone choices */}
-            {snap.activeScene.awaitingChoice && activeLine?.choices && !snap.activeScene.selectedReply ? (
-              <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 mt-4 pt-3 border-t border-[#423d42]/50">
-                {activeLine.choices.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    data-testid={`nf-choice-${opt.id}`}
-                    onClick={() => engineRef.current?.chooseDialogueOption(opt.id)}
-                    className="px-4 py-2 text-xs sm:text-sm border border-[#9a3a3a]/55 bg-[#190f11] hover:bg-[#2a1417] text-[#ede5d9] transition-colors cursor-pointer text-start"
-                  >
-                    {isRtl ? opt.ar : opt.en}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div className="flex justify-end mt-3">
-                <button
-                  type="button"
-                  onClick={() => engineRef.current?.advanceScene()}
-                  className="px-4 py-1 text-xs tracking-[0.18em] text-[#c8beb4] hover:text-[#f4eee4] cursor-pointer"
-                >
-                  {isRtl ? 'التالي ◄' : 'NEXT ►'}
-                </button>
-              </div>
-            )}
-          </div>
+          <UnifiedDialogueBox
+            speaker={isRtl ? activeSpeakerMeta.ar : activeSpeakerMeta.en}
+            speakerColor={activeSpeakerMeta.color}
+            portraitSpeakerId={activeSpeakerId}
+            text={visibleText}
+            complete={snap.activeScene.complete}
+            lang={settings.language}
+            pageLabel={`${snap.activeScene.lineIndex + 1} / ${snap.activeScene.lines.length}`}
+            choices={
+              snap.activeScene.awaitingChoice && activeLine?.choices && !snap.activeScene.selectedReply
+                ? activeLine.choices.map((opt) => ({ id: opt.id, label: isRtl ? opt.ar : opt.en }))
+                : undefined
+            }
+            onChoice={(id) => engineRef.current?.chooseDialogueOption(id)}
+            onAdvance={() => engineRef.current?.advanceScene()}
+            onSkip={snap.phase !== 'ending_room' ? () => engineRef.current?.skipScene() : undefined}
+            testId="nf-unified-dialogue-box"
+          />
         </div>
       )}
 
-      {/* Discoverable Audio Log / Recording Modal */}
+      {/* Realistic Magnetic Cassette Deck Audio Log Player */}
       {snap.phase === 'audiolog' && snap.activeAudioLog && (
-        <div
-          data-testid="nf-audiolog-modal"
-          className="fixed inset-0 bg-[#050406]/86 flex items-center justify-center p-6"
-        >
-          <div className="w-full max-w-lg border border-[#9a3a3a]/45 bg-[#0c0b0e] p-6">
-            <div className="flex items-center justify-between text-xs tracking-[0.2em] text-[#b44c4c] mb-3">
-              <span className="flex items-center gap-2">
-                <Headphones className="w-4 h-4" />
-                {isRtl ? snap.activeAudioLog.titleAr : snap.activeAudioLog.titleEn}
-              </span>
-              <span className="font-mono text-[#8c8480]">{snap.activeAudioLog.durationLabel}</span>
-            </div>
-            <p className="text-sm sm:text-base text-[#e4ddd2] leading-relaxed mb-6 italic">
-              {isRtl ? snap.activeAudioLog.transcriptAr : snap.activeAudioLog.transcriptEn}
-            </p>
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => engineRef.current?.closeAudioLog()}
-                className="px-5 py-2 text-xs tracking-[0.18em] border border-[#9a3a3a] bg-[#241012] text-[#f0e8dc] hover:bg-[#3a161a] cursor-pointer"
-              >
-                {isRtl ? 'إغلاق' : 'CLOSE'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <AudioTapePlayer
+          log={snap.activeAudioLog}
+          lang={settings.language}
+          muted={snap.muted}
+          onClose={() => engineRef.current?.closeAudioLog()}
+        />
       )}
 
       {/* Closing Fade to Black + THE END / NO FORGIVENESS */}
@@ -442,6 +424,19 @@ export const NoForgivenessView: React.FC<{
                 </button>
                 <button
                   type="button"
+                  data-testid="nf-pause-tapes-btn"
+                  onClick={() => setShowTapeArchive(true)}
+                  className="px-5 py-2.5 text-sm border border-[#524c50] text-[#dcd4c8] hover:border-[#a83e3e] flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Headphones className="w-4 h-4 text-[#b44c4c]" />
+                  <span>
+                    {isRtl
+                      ? `التسجيلات (${snap.collectedLogsCount}/${snap.totalLogsCount})`
+                      : `RECORDINGS (${snap.collectedLogsCount}/${snap.totalLogsCount})`}
+                  </span>
+                </button>
+                <button
+                  type="button"
                   onClick={onExitToTitle}
                   className="px-5 py-2.5 text-sm border border-[#9a3a3a]/60 text-[#d8a2a2] hover:bg-[#241012] cursor-pointer"
                 >
@@ -477,6 +472,103 @@ export const NoForgivenessView: React.FC<{
           </div>
         </div>
       )}
+
+      {/* Tape Archive Drawer (listen & replay any discovered voice recording) */}
+      {showTapeArchive && (
+        <div
+          data-testid="nf-tape-archive"
+          className="fixed inset-0 z-[85] bg-[#040406]/86 flex items-center justify-center p-4 sm:p-6"
+          onClick={() => setShowTapeArchive(false)}
+        >
+          <div
+            className="w-full max-w-xl border border-[#8e3636]/50 bg-[#0b0a0d] p-5 sm:p-6 shadow-2xl max-h-[85vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-[#3a3338]/70">
+              <div className="flex items-center gap-2.5">
+                <Headphones className="w-4 h-4 text-[#c25454]" />
+                <h2 className="text-sm sm:text-base tracking-[0.2em] text-[#ebe4d8] uppercase">
+                  {isRtl ? 'أرشيف التسجيلات الصوتية' : 'AUDIO LOG ARCHIVE'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label={isRtl ? 'إغلاق' : 'Close'}
+                onClick={() => setShowTapeArchive(false)}
+                className="w-8 h-8 flex items-center justify-center border border-[#524c50] text-[#b4aca6] hover:text-[#f4eee4] hover:border-[#b44c4c] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-2 overflow-y-auto pr-1">
+              {NF_AUDIO_LOGS.map((log) => {
+                const unlocked = snap.collectedAudioLogIds.includes(log.id);
+                const stageMeta = NF_STAGES_LIST.find((s) => s.id === log.stageId);
+                const sp = NF_SPEAKER_NAMES[log.speaker];
+                return (
+                  <button
+                    key={log.id}
+                    type="button"
+                    data-testid={`nf-archive-item-${log.id}`}
+                    disabled={!unlocked}
+                    onClick={() => {
+                      setShowTapeArchive(false);
+                      engineRef.current?.openAudioLogById(log.id);
+                    }}
+                    className={`w-full flex items-center justify-between gap-3 px-4 py-3 border text-start transition-colors ${
+                      unlocked
+                        ? 'border-[#5a4a4e] bg-[#141013] hover:border-[#b44c4c] hover:bg-[#1e1215] cursor-pointer'
+                        : 'border-[#2c292e] bg-[#0d0c0f]/70 opacity-55 cursor-not-allowed'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 text-xs sm:text-sm text-[#e6dfd2] truncate">
+                        {unlocked ? (
+                          <Play className="w-3.5 h-3.5 text-[#c25454] shrink-0" />
+                        ) : (
+                          <Lock className="w-3.5 h-3.5 text-[#706a6c] shrink-0" />
+                        )}
+                        <span className="truncate">
+                          {isRtl ? log.titleAr : log.titleEn}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#98908c] mt-0.5 truncate">
+                        {unlocked
+                          ? isRtl
+                            ? sp.ar
+                            : sp.en
+                          : stageMeta
+                          ? isRtl
+                            ? `مغلق · ${stageMeta.titleAr}`
+                            : `Locked · ${stageMeta.titleEn}`
+                          : isRtl
+                          ? 'مغلق'
+                          : 'Locked'}
+                      </div>
+                    </div>
+                    <span className="font-mono text-[11px] text-[#8c8480] shrink-0">
+                      {unlocked ? log.durationLabel : '--:--'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Dynamic Keyboard / PlayStation / Xbox control bar */}
+      {snap.phase === 'playing' && !snap.boss && (() => {
+        const g = getInputGlyphs(snap.inputDevice);
+        return (
+          <div className="pointer-events-none fixed bottom-3 inset-x-0 text-center text-[11px] text-[#c8c0b4]/70 tracking-wide px-4 hidden sm:block">
+            {isRtl
+              ? `${g.move} حركة · ${g.jump} قفز · ${g.attack} هجوم · ${g.parry} صدّ · ${g.dash} اندفاع/تفادٍ مثالي · ${g.interact} تفاعل`
+              : `${g.move} Move · ${g.jump} Jump · ${g.attack} Attack · ${g.parry} Parry · ${g.dash} Dash · ${g.interact} Interact`}
+          </div>
+        );
+      })()}
 
       {/* Seamless Mobile Controls reuse with user's custom touchLayout */}
       {snap.phase === 'playing' && (
